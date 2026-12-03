@@ -1,8 +1,9 @@
 /**
  * Local stand-in for CARE's device endpoints and a TeleICU gateway, for the
- * playground (`npm run dev`) and for manual testing.
+ * playground (`npm run playground`) and for manual testing.
  *
- *   npm run mock            # http + ws on :10121
+ *   npm run mock            # https://teleicu-mock.localhost (portless)
+ *   npx tsx scripts/mock-server.ts   # http://localhost:10121
  *
  * HTTP (CARE API shape):
  *   GET  /api/v1/facility/:facility/device/?care_type&current_encounter&current_location
@@ -13,7 +14,9 @@
  * Control:
  *   GET  /__mock/state
  *   POST /__mock/scenario/:name   normal | tachycardia | desaturation |
- *                                 leads_off | silent | disconnect | unlink | link
+ *                                 leads_off | silent | monitor_offline |
+ *                                 disconnect | unlink | link |
+ *                                 no_gateway | gateway
  */
 import http from "node:http";
 import { type WebSocket, WebSocketServer } from "ws";
@@ -24,7 +27,12 @@ import type {
   ObservationMessage,
 } from "../src/features/monitor/protocol";
 
-const PORT = Number(process.env.MOCK_PORT ?? 10121);
+// portless provides PORT, HOST and the public https URL.
+const PORT = Number(process.env.PORT ?? 10121);
+const HOST = process.env.HOST ?? "127.0.0.1";
+const PUBLIC_URL = new URL(
+  process.env.PORTLESS_URL ?? `http://localhost:${PORT}`,
+);
 const TICK_MS = 500;
 
 const ENCOUNTER_ID = "enc-1";
@@ -32,15 +40,22 @@ const LOCATION_ID = "loc-icu-04";
 const MONITOR_ADDRESS = "192.168.1.14";
 
 type Scenario =
-  "normal" | "tachycardia" | "desaturation" | "leads_off" | "silent";
+  | "normal"
+  | "tachycardia"
+  | "desaturation"
+  | "leads_off"
+  | "silent"
+  | "monitor_offline";
 
 const state = {
   scenario: "normal" as Scenario,
   monitorLinked: true,
+  monitorHasGateway: true,
 };
 
 // ─── Devices ────────────────────────────────────────────────────────────────
 
+/** The mock is its own gateway: the monitor socket is served from here too. */
 const gateway = {
   id: "gw-1",
   registered_name: "ICU-GW-01",
@@ -48,7 +63,10 @@ const gateway = {
   status: "active",
   availability_status: "available",
   care_type: "gateway",
-  care_metadata: { endpoint_address: `localhost:${PORT}`, insecure: true },
+  care_metadata: {
+    endpoint_address: PUBLIC_URL.host,
+    insecure: PUBLIC_URL.protocol === "http:",
+  },
 };
 
 function devices() {
@@ -68,7 +86,7 @@ function devices() {
       care_metadata: {
         type: "HL7-Monitor",
         endpoint_address: MONITOR_ADDRESS,
-        gateway,
+        gateway: state.monitorHasGateway ? gateway : null,
       },
       current_location: LOCATION_ID,
       current_encounter: state.monitorLinked ? ENCOUNTER_ID : null,
@@ -244,6 +262,10 @@ function waveform(
 }
 
 function nextMessage(): ObservationMessage {
+  if (state.scenario === "monitor_offline") {
+    // What the gateway relays when it loses the monitor.
+    return [{ ...base("device-connection"), status: "Disconnected" }];
+  }
   const target = {
     hr: state.scenario === "tachycardia" ? 134 : 84,
     spo2: state.scenario === "desaturation" ? 86 : 97,
@@ -396,6 +418,8 @@ const server = http.createServer((req, res) => {
         for (const socket of sockets) socket.close(1012, "mock disconnect");
       } else if (name === "unlink" || name === "link") {
         state.monitorLinked = name === "link";
+      } else if (name === "no_gateway" || name === "gateway") {
+        state.monitorHasGateway = name === "gateway";
       } else {
         state.scenario = name as Scenario;
       }
@@ -420,10 +444,11 @@ server.on("upgrade", (req, socket, head) => {
   });
 });
 
-server.listen(PORT, () => {
-  console.log(`TeleICU mock: http://localhost:${PORT}`);
+server.listen(PORT, HOST, () => {
+  const ws = PUBLIC_URL.protocol === "https:" ? "wss:" : "ws:";
+  console.log(`TeleICU mock: ${PUBLIC_URL.origin}`);
   console.log(
-    `  monitor socket  ws://localhost:${PORT}/observations/${MONITOR_ADDRESS}`,
+    `  monitor socket  ${ws}//${PUBLIC_URL.host}/observations/${MONITOR_ADDRESS}`,
   );
   console.log(`  scenarios       POST /__mock/scenario/<name>`);
 });

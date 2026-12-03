@@ -8,8 +8,8 @@ Requires **care_fe 3.1 or later** (encounter workspaces, TanStack Router,
 CareUI). Earlier versions are not supported.
 
 > **Rebuild in progress.** This branch is a ground-up rewrite for care_fe 3.1.
-> Phase 0 (foundation) is in place; the widgets currently show device
-> discovery only. Device forms and detail cards return in Phase 4.
+> The bedside monitor shows live vitals; waveforms (Phase 2) and the camera
+> feed (Phase 3) are next. Device forms and detail cards return in Phase 4.
 
 ## Workspace widgets
 
@@ -31,17 +31,30 @@ patient's bed.
 
 ### Bedside monitor (`bedside_monitor`)
 
-Live vitals from the monitor linked to the encounter, or an offer to link the
-monitor at the bed.
+Live vitals (heart rate, SpO₂, NIBP, respiration, temperature) streamed from
+the monitor linked to the encounter, through its TeleICU gateway.
 
-| Setting             | Default | What it does                                          |
-| ------------------- | ------- | ----------------------------------------------------- |
-| `show_waveforms`    | off     | Adds a collapsible live waveform panel below vitals.  |
-| `waveform_channels` | all     | Which of ECG, Pleth and Respiration to draw.          |
+- Values outside the monitor's alarm limits turn amber and say "High" or
+  "Low", the same treatment as core's vitals table.
+- Technical alarms from the monitor ("Leads off", "Probe off") replace the
+  affected value.
+- If data stops for 10 seconds, the values dim and the widget says how old
+  they are. Dropped connections retry on their own with backoff; "Retry now"
+  skips the wait.
+- A monitor at the bed that isn't linked to the encounter gets a one-tap
+  "Link to this encounter" (hidden from read-only viewers).
+- Setup problems (no gateway, no address, a plain `ws://` gateway on an
+  HTTPS page) are named, with a link to the device's settings.
+
+| Setting             | Default | What it does                                         |
+| ------------------- | ------- | ---------------------------------------------------- |
+| `show_waveforms`    | off     | Adds a collapsible live waveform panel below vitals. |
+| `waveform_channels` | all     | Which of ECG, Pleth and Respiration to draw.         |
 
 ## Development
 
-Node 22.9 or later.
+Node 22.9 or later, and `portless` for named `https://*.localhost` URLs (as
+the other CARE plugins use).
 
 ```bash
 npm install
@@ -50,29 +63,36 @@ npm install
 ### Playground
 
 Runs the widgets outside CARE against a mock CARE API and gateway, with
-buttons to switch vitals scenarios (tachycardia, leads off, signal loss…).
+buttons to switch scenarios (tachycardia, leads off, signal loss, monitor
+offline, unlinked, no gateway…).
 
 ```bash
 npm run mock
 ```
 
 ```bash
-npm run dev
+npm run playground
 ```
 
-Open http://localhost:10120. The mock listens on http://localhost:10121.
+Open https://teleicu-playground.localhost. The mock is
+https://teleicu-mock.localhost, which also serves the monitor's WebSocket
+the way a gateway does.
 
 ### Inside CARE
 
-Build the remote and serve it:
+Build the remote, rebuild on change, and serve it through portless:
 
 ```bash
-npm start
+portless
 ```
 
-Then point CARE at `http://localhost:10120/assets/remoteEntry.js`, either with
-`REACT_ENABLED_APPS=ohcnetwork/care_teleicu_devices_fe@localhost:10120/assets/remoteEntry.js`
+That serves `https://care-teleicu-devices.localhost/assets/remoteEntry.js`
+(prefixed with the worktree name inside a git worktree; `portless list`
+shows it). Point CARE at it with
+`REACT_ENABLED_APPS=ohcnetwork/care_teleicu_devices_fe@care-teleicu-devices.localhost/assets/remoteEntry.js`
 in care_fe, or through **Admin → Apps** in a running CARE.
+
+Without portless, `npm run dev` serves the same on http://localhost:10120.
 
 ### Checks
 

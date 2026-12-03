@@ -20,9 +20,12 @@ const SCENARIOS = [
   "desaturation",
   "leads_off",
   "silent",
+  "monitor_offline",
   "disconnect",
   "unlink",
   "link",
+  "no_gateway",
+  "gateway",
 ] as const;
 
 type WidgetKey = keyof typeof manifest.encounterWidgets;

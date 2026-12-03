@@ -52,8 +52,10 @@ export default defineConfig(({ command }) => ({
       input: { main: "./src/index.ts" },
     },
   },
+  // Under portless (`portless`, `npm run playground`) the port comes from
+  // PORT and the server is reached at https://<name>.localhost.
   server: {
-    port: 10120,
+    port: Number(process.env.PORT) || 10120,
     strictPort: true,
   },
   // Pre-bundle up front so the playground never loads two React copies
@@ -78,10 +80,10 @@ export default defineConfig(({ command }) => ({
     ],
   },
   preview: {
-    port: 10120,
+    port: Number(process.env.PORT) || 10120,
     strictPort: true,
     allowedHosts: true,
-    host: "0.0.0.0",
+    host: process.env.HOST ?? "0.0.0.0",
     cors: { origin: "*" },
   },
   resolve: {

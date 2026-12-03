@@ -20,6 +20,25 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Plugin-only motion. Names are prefixed so they can't meet the host's. */
+@theme {
+  --animate-teleicu-heartbeat: teleicu-heartbeat var(--beat, 1s) ease-out
+    infinite;
+
+  @keyframes teleicu-heartbeat {
+    0%,
+    100% {
+      transform: scale(1);
+    }
+    12% {
+      transform: scale(1.22);
+    }
+    26% {
+      transform: scale(1);
+    }
+  }
+}
+
 @theme inline {
   --font-sans: "Figtree Variable", sans-serif;
   --font-mono:

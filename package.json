@@ -5,10 +5,14 @@
   "private": true,
   "type": "module",
   "license": "MIT",
+  "portless": {
+    "name": "care-teleicu-devices",
+    "script": "dev"
+  },
   "scripts": {
-    "dev": "vite",
-    "mock": "tsx scripts/mock-server.ts",
-    "start": "concurrently -n build,serve -c green.bold,blue.bold \"npm run build:watch\" \"npm run preview\"",
+    "dev": "vite build && concurrently -k -n build,serve -c green.bold,blue.bold \"vite build --watch\" \"vite preview\"",
+    "playground": "portless teleicu-playground vite",
+    "mock": "portless teleicu-mock tsx scripts/mock-server.ts",
     "build": "vite build",
     "build:watch": "vite build --watch",
     "preview": "vite preview",
