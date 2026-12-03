@@ -5,13 +5,13 @@ import type { Vitals } from "@/features/monitor/vitals";
 import { useTranslation } from "@/lib/i18n";
 import { formatDuration, useNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { VitalTile } from "@/widgets/bedside-monitor/vital-tile";
 import {
   alarmKey,
   formatNumber,
   formatRange,
   hasValue,
-} from "@/widgets/bedside-monitor/format";
-import { VitalTile } from "@/widgets/bedside-monitor/vital-tile";
+} from "@/widgets/monitor/format";
 
 /** Blood pressure older than this is called out: it may no longer hold. */
 const NIBP_OLD_AFTER_MS = 60 * 60_000;

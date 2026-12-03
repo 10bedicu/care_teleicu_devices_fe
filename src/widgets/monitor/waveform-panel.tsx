@@ -17,7 +17,7 @@ import {
 import { useTranslation } from "@/lib/i18n";
 import { usePersistentState } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import { formatNumber } from "@/widgets/bedside-monitor/format";
+import { formatNumber } from "@/widgets/monitor/format";
 
 /** Trace colours as utility classes, read back at runtime so CARE's
  *  colour-blind themes recolour the canvas too. Match the vitals tiles. */
@@ -46,10 +46,14 @@ interface WaveformSectionProps {
   live: boolean;
 }
 
+interface WaveformPanelProps extends WaveformSectionProps {
+  /** Edge to edge, for a widget whose body is the panel itself. */
+  flush?: boolean;
+}
+
 /**
- * The "Waveforms" disclosure under the vitals. Shown only when the
- * workspace turns waveforms on; each viewer can collapse it, and collapsed
- * means nothing is drawn.
+ * A "Waveforms" disclosure for the monitor's device page, under its
+ * vitals. Each viewer can collapse it, and collapsed means nothing is drawn.
  */
 export function WaveformSection({
   url,
@@ -102,7 +106,17 @@ export function WaveformSection({
   );
 }
 
-function WaveformPanel({ url, channels, vitals, live }: WaveformSectionProps) {
+/**
+ * Live traces swept over dark ECG paper, one lane per channel, each with its
+ * current value. Draws only while on screen in a visible tab.
+ */
+export function WaveformPanel({
+  url,
+  channels,
+  vitals,
+  live,
+  flush,
+}: WaveformPanelProps) {
   const { t, i18n } = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -226,8 +240,8 @@ function WaveformPanel({ url, channels, vitals, live }: WaveformSectionProps) {
       role="group"
       aria-label={t("live_waveforms")}
       className={cn(
-        "overflow-hidden rounded-lg border border-neutral-800 transition-opacity duration-300",
-        !live && "opacity-60",
+        "overflow-hidden bg-[#0a0f14]",
+        !flush && "rounded-lg border border-neutral-800",
       )}
     >
       <div
@@ -235,12 +249,22 @@ function WaveformPanel({ url, channels, vitals, live }: WaveformSectionProps) {
         className="teleicu-ecg-paper relative"
         style={{ height: channels.length * LANE_HEIGHT_PX }}
       >
+        {/* Not live: dim the traces and values, not the paper, so the
+            panel stays dark. */}
         <canvas
           ref={canvasRef}
           aria-hidden="true"
-          className="absolute inset-0 size-full"
+          className={cn(
+            "absolute inset-0 size-full transition-opacity duration-300",
+            !live && "opacity-50",
+          )}
         />
-        <div className="pointer-events-none absolute inset-0 flex flex-col">
+        <div
+          className={cn(
+            "pointer-events-none absolute inset-0 flex flex-col transition-opacity duration-300",
+            !live && "opacity-60",
+          )}
+        >
           {channels.map((channel) => (
             <div
               key={channel}

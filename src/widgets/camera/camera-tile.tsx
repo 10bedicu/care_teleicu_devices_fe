@@ -78,7 +78,8 @@ export function CameraTile({
   const [controlsBlocked, setControlsBlocked] = useState(false);
   const [step, setStep] = usePersistentState<Step>("camera-step", 1);
 
-  const controlsAllowed = !readOnly && !config.hide_controls && !controlsBlocked;
+  const controlsAllowed =
+    !readOnly && !config.hide_controls && !controlsBlocked;
 
   // ─── Stream ─────────────────────────────────────────────────────────────
 

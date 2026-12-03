@@ -1,21 +1,21 @@
 # CARE TeleICU Devices
 
 A CARE plugin for TeleICU hardware: gateways, bedside vitals monitors (HL7)
-and PTZ cameras. It adds two encounter workspace widgets and the device
+and PTZ cameras. It adds three encounter workspace widgets and the device
 management screens for each device type.
 
 Requires **care_fe 3.1 or later** (encounter workspaces, TanStack Router,
 CareUI). Earlier versions are not supported.
 
 > **Rebuilt for care_fe 3.1.** All features are in place and checked against
-> the mock gateway; loading inside a live CARE and against real hardware is
+> the mock gateway, and the plugin loads in a live CARE; real hardware is
 > still to be verified.
 
 ## Workspace widgets
 
 Add them from the workspace editor's **From apps** group. Their types are
-`<plug config slug>.camera` and `<plug config slug>.bedside_monitor`. Both
-hide on closed encounters.
+`<plug config slug>.<name>`: `camera`, `bedside_monitor` and
+`bedside_waveforms`. All three hide on closed encounters.
 
 ### Bed camera (`camera`)
 
@@ -71,18 +71,31 @@ the monitor linked to the encounter, through its TeleICU gateway.
   "Link to this encounter" (hidden from read-only viewers).
 - Setup problems (no gateway, no address, a plain `ws://` gateway on an
   HTTPS page) are named, with a link to the device's settings.
-- With `show_waveforms` on, a collapsible dark panel sweeps ECG (lead II
-  when the monitor sends it), pleth and respiration over ECG paper at
-  25 mm/s (respiration at 12.5 mm/s). Chunks from the gateway pass through
-  a jitter buffer sized to the gateway's send interval, so the sweep is
-  steady; gaps pause the trace rather than inventing data. Drawing stops
-  while the panel is collapsed, off screen or in a background tab, and each
-  viewer's collapsed/expanded choice is remembered in their browser.
+- With several monitors on one encounter, a picker chooses between them.
+  The waveforms widget follows the same choice.
 
-| Setting             | Default | What it does                                                        |
-| ------------------- | ------- | ------------------------------------------------------------------- |
-| `show_waveforms`    | off     | Adds a collapsible live waveform panel below vitals.                |
-| `waveform_channels` | all     | Which of ECG, Pleth and Respiration to draw. None ticked means all. |
+No settings. Waveforms are a separate widget, so a workspace can show the
+readings alone, the traces alone, or both.
+
+### Bedside waveforms (`bedside_waveforms`)
+
+Live waveforms from the same monitor: ECG (lead II when the monitor sends
+it), pleth and respiration swept over dark ECG paper at 25 mm/s
+(respiration at 12.5 mm/s), each lane with its current value.
+
+- Shares the readings widget's connection when both are on the page: one
+  socket per monitor, however many widgets show it.
+- Chunks from the gateway pass through a jitter buffer sized to the
+  gateway's send interval, so the sweep is steady; gaps pause the trace
+  rather than inventing data.
+- Collapsible like any panel, remembered per viewer. Drawing stops while
+  collapsed, off screen or in a background tab.
+- The same monitor discovery, linking and setup notices as the readings
+  widget, so it works on its own too.
+
+| Setting    | Default | What it does                                                        |
+| ---------- | ------- | ------------------------------------------------------------------- |
+| `channels` | all     | Which of ECG, Pleth and Respiration to draw. None ticked means all. |
 
 ## Device setup and pages
 

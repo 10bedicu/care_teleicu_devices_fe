@@ -28,6 +28,7 @@
  *                                 camera_no_backend (TeleICU backend
  *                                 plugin missing: /api/camera_device 404s) |
  *                                 one_camera | two_cameras |
+ *                                 one_monitor | two_monitors |
  *                                 gateway_ok | gateway_db_down | gateway_down
  */
 import http from "node:http";
@@ -61,6 +62,8 @@ const TICK_MS = 500;
 const ENCOUNTER_ID = "enc-1";
 const LOCATION_ID = "loc-icu-04";
 const MONITOR_ADDRESS = "192.168.1.14";
+/** A second monitor for `two_monitors`; it streams the same simulation. */
+const SPARE_MONITOR_ADDRESS = "192.168.1.15";
 
 type Scenario =
   | "normal"
@@ -76,6 +79,7 @@ const state = {
   monitorHasGateway: true,
   camera: "ok" as "ok" | "forbidden" | "offline" | "no_backend",
   twoCameras: false,
+  twoMonitors: false,
   gateway: "ok" as "ok" | "db_down" | "down",
 };
 
@@ -128,6 +132,25 @@ function devices() {
       current_location: LOCATION_ID,
       current_encounter: state.monitorLinked ? ENCOUNTER_ID : null,
     },
+    ...(state.twoMonitors
+      ? [
+          {
+            id: "mon-2",
+            registered_name: "MX450-0977",
+            user_friendly_name: "Spare monitor",
+            status: "active",
+            availability_status: "available",
+            care_type: "vitals-observation",
+            care_metadata: {
+              type: "HL7-Monitor",
+              endpoint_address: SPARE_MONITOR_ADDRESS,
+              gateway,
+            },
+            current_location: LOCATION_ID,
+            current_encounter: ENCOUNTER_ID,
+          },
+        ]
+      : []),
     {
       id: "cam-1",
       registered_name: "CAM-ICU-04",
@@ -622,6 +645,8 @@ const server = http.createServer((req, res) => {
         state.gateway = name.slice("gateway_".length) as typeof state.gateway;
       } else if (name === "one_camera" || name === "two_cameras") {
         state.twoCameras = name === "two_cameras";
+      } else if (name === "one_monitor" || name === "two_monitors") {
+        state.twoMonitors = name === "two_monitors";
       } else {
         state.scenario = name as Scenario;
       }
@@ -642,7 +667,11 @@ const wss = new WebSocketServer({ noServer: true });
 server.on("upgrade", (req, socket, head) => {
   const path = req.url ?? "";
   const monitor = path.match(/^\/observations\/([^/?]+)/);
-  if (monitor && decodeURIComponent(monitor[1]) === MONITOR_ADDRESS) {
+  const address = monitor && decodeURIComponent(monitor[1]);
+  if (
+    address === MONITOR_ADDRESS ||
+    (state.twoMonitors && address === SPARE_MONITOR_ADDRESS)
+  ) {
     wss.handleUpgrade(req, socket, head, (ws) => {
       sockets.add(ws);
       ws.on("close", () => sockets.delete(ws));

@@ -3,13 +3,15 @@ import { lazy } from "react";
 
 import type { PluginManifest } from "@/types/care";
 import { bedsideMonitorConfigJsonSchema } from "@/widgets/bedside-monitor/config";
+import { bedsideWaveformsConfigJsonSchema } from "@/widgets/bedside-waveforms/config";
 import { cameraConfigJsonSchema } from "@/widgets/camera/config";
 
 import { lazyDeviceComponent } from "@/devices/lazy";
 
 /**
  * Registered with CARE 3.1+. Workspace widget types are
- * `<plug config slug>.camera` and `<plug config slug>.bedside_monitor`.
+ * `<plug config slug>.<name>` for `camera`, `bedside_monitor` (readings)
+ * and `bedside_waveforms`.
  */
 const manifest = {
   plugin: "care_teleicu_devices",
@@ -26,6 +28,13 @@ const manifest = {
         () => import("@/widgets/bedside-monitor/bedside-monitor-widget"),
       ),
       configSchema: bedsideMonitorConfigJsonSchema,
+      requiresActiveEncounter: true,
+    },
+    bedside_waveforms: {
+      component: lazy(
+        () => import("@/widgets/bedside-waveforms/bedside-waveforms-widget"),
+      ),
+      configSchema: bedsideWaveformsConfigJsonSchema,
       requiresActiveEncounter: true,
     },
   },

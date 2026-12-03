@@ -9,10 +9,10 @@ import type { DeviceShowCardProps } from "@/types/care";
 import {
   FeedNotice,
   FeedStatusBadge,
-} from "@/widgets/bedside-monitor/feed-status";
-import { SetupNotice } from "@/widgets/bedside-monitor/setup-notice";
+} from "@/widgets/monitor/feed-status";
+import { SetupNotice } from "@/widgets/monitor/setup-notice";
 import { VitalsGrid } from "@/widgets/bedside-monitor/vitals-grid";
-import { WaveformSection } from "@/widgets/bedside-monitor/waveform-panel";
+import { WaveformSection } from "@/widgets/monitor/waveform-panel";
 
 import { Skeleton } from "@/components/ui/skeleton";
 

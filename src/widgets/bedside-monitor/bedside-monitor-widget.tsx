@@ -1,46 +1,26 @@
 import { Link } from "@tanstack/react-router";
-import { MonitorOff } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { useEncounterDevices } from "@/features/devices/hooks";
-import {
-  CARE_TYPES,
-  type MonitorDevice,
-  deviceName,
-} from "@/features/devices/types";
-import { monitorEndpoint } from "@/features/monitor/endpoint";
+import { type MonitorDevice, deviceName } from "@/features/devices/types";
 import { useMonitorFeed } from "@/features/monitor/use-monitor-feed";
-import type { WaveChannel } from "@/features/monitor/waveform/channel";
 import { useTranslation } from "@/lib/i18n";
-import { usePersistentState } from "@/lib/storage";
 import type { EncounterWidgetProps } from "@/types/care";
-import {
-  parseBedsideMonitorConfig,
-  waveformChannelsOf,
-} from "@/widgets/bedside-monitor/config";
-import {
-  FeedNotice,
-  FeedStatusBadge,
-} from "@/widgets/bedside-monitor/feed-status";
-import { LinkMonitor } from "@/widgets/bedside-monitor/link-monitor";
-import {
-  SetupNotice,
-  devicePath,
-} from "@/widgets/bedside-monitor/setup-notice";
+import { parseBedsideMonitorConfig } from "@/widgets/bedside-monitor/config";
 import { VitalsGrid } from "@/widgets/bedside-monitor/vitals-grid";
-import { WaveformSection } from "@/widgets/bedside-monitor/waveform-panel";
+import { FeedNotice, FeedStatusBadge } from "@/widgets/monitor/feed-status";
+import { MonitorGate, MonitorLabel } from "@/widgets/monitor/monitor-gate";
+import { devicePath } from "@/widgets/monitor/setup-notice";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
 import { PluginRoot } from "@/components/plugin-root";
 import { WidgetPanel } from "@/components/widget-panel";
-import {
-  ConfigNotice,
-  WidgetEmpty,
-  WidgetError,
-  WidgetLoading,
-} from "@/components/widget-states";
+import { ConfigNotice } from "@/components/widget-states";
 
+/**
+ * Live readings from the bed's monitor. Waveforms are their own widget
+ * (`bedside_waveforms`), so a workspace can show either or both.
+ */
 export default function BedsideMonitorWidget(props: EncounterWidgetProps) {
   return (
     <PluginRoot>
@@ -56,20 +36,11 @@ function BedsideMonitor({
   readOnly,
 }: EncounterWidgetProps) {
   const { t } = useTranslation();
-  const { config, invalidKeys } = parseBedsideMonitorConfig(rawConfig);
-  const devices = useEncounterDevices<MonitorDevice>(
-    encounter,
-    CARE_TYPES.monitor,
-  );
-  const [chosenId, setChosenId] = usePersistentState<string | null>(
-    `monitor:${encounter.id}`,
-    null,
-  );
+  const { invalidKeys } = parseBedsideMonitorConfig(rawConfig);
 
-  const panelTitle = title || t("bedside_monitor");
   const panel = (children: ReactNode, actions?: ReactNode) => (
     <WidgetPanel
-      title={panelTitle}
+      title={title || t("bedside_monitor")}
       actions={actions}
       storageKey="bedside_monitor"
     >
@@ -78,70 +49,21 @@ function BedsideMonitor({
     </WidgetPanel>
   );
 
-  if (devices.isLoading) return panel(<WidgetLoading />);
-  if (devices.error) return panel(<WidgetError onRetry={devices.refetch} />);
-
-  if (devices.linked.length === 0) {
-    if (devices.atLocation.length > 0) {
-      return panel(
-        <LinkMonitor
-          devices={devices.atLocation}
-          encounter={encounter}
-          readOnly={readOnly}
-        />,
-      );
-    }
-    const location = encounter.current_location?.name;
-    return panel(
-      <WidgetEmpty
-        icon={<MonitorOff className="size-8 text-placeholder-foreground" />}
-        title={location ? t("no_monitor_title") : t("no_monitor_no_bed_title")}
-        description={
-          location
-            ? t("no_monitor_description", { location })
-            : t("no_monitor_no_bed_description")
-        }
-      />,
-    );
-  }
-
-  const device =
-    devices.linked.find((candidate) => candidate.id === chosenId) ??
-    devices.linked[0];
-  const endpoint = monitorEndpoint(device);
-  const picker = devices.linked.length > 1 && (
-    <MonitorPicker
-      devices={devices.linked}
-      value={device.id}
-      onChange={setChosenId}
-    />
-  );
-
-  if (endpoint.kind !== "ok") {
-    return panel(
-      <div className="space-y-2">
-        {picker}
-        <SetupNotice
-          endpoint={endpoint}
-          device={device}
-          facilityId={encounter.facility.id}
-        />
-      </div>,
-    );
-  }
-
   return (
-    <LiveMonitor
-      // A different socket is a different feed: reset local state with it.
-      key={endpoint.url}
-      url={endpoint.url}
-      device={device}
-      locationName={encounter.current_location?.name}
-      facilityId={encounter.facility.id}
-      waveforms={config.show_waveforms ? waveformChannelsOf(config) : null}
-      picker={picker}
-      panel={panel}
-    />
+    <MonitorGate encounter={encounter} readOnly={readOnly} panel={panel}>
+      {({ device, url, picker }) => (
+        <LiveMonitor
+          // A different socket is a different feed: reset local state with it.
+          key={url}
+          url={url}
+          device={device}
+          locationName={encounter.current_location?.name}
+          facilityId={encounter.facility.id}
+          picker={picker}
+          panel={panel}
+        />
+      )}
+    </MonitorGate>
   );
 }
 
@@ -150,7 +72,6 @@ function LiveMonitor({
   device,
   locationName,
   facilityId,
-  waveforms,
   picker,
   panel,
 }: {
@@ -158,8 +79,6 @@ function LiveMonitor({
   device: MonitorDevice;
   locationName?: string;
   facilityId: string;
-  /** Channels to draw, or null when the workspace keeps waveforms off. */
-  waveforms: WaveChannel[] | null;
   picker: ReactNode;
   panel: (children: ReactNode, actions?: ReactNode) => ReactNode;
 }) {
@@ -172,22 +91,7 @@ function LiveMonitor({
   return panel(
     <div className="space-y-2">
       <div className="flex min-w-0 items-center justify-between gap-2 px-1 text-xs text-soft-foreground">
-        {picker || (
-          <span className="truncate">
-            {deviceName(device)}
-            {locationName && (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="px-1.5 text-placeholder-foreground"
-                >
-                  ·
-                </span>
-                {locationName}
-              </>
-            )}
-          </span>
-        )}
+        {picker || <MonitorLabel device={device} locationName={locationName} />}
       </div>
 
       <FeedNotice feed={feed} gatewayName={gatewayName} />
@@ -196,15 +100,6 @@ function LiveMonitor({
         <VitalsGrid vitals={feed.vitals} dimmed={!live} animate={live} />
       ) : (
         <VitalsSkeleton />
-      )}
-
-      {waveforms && waveforms.length > 0 && (
-        <WaveformSection
-          url={url}
-          channels={waveforms}
-          vitals={feed.vitals}
-          live={live}
-        />
       )}
 
       <div className="flex items-center justify-between gap-2 border-t border-soft-border px-1 pt-2 text-xs text-placeholder-foreground">
@@ -237,33 +132,5 @@ function VitalsSkeleton() {
       <Skeleton className="h-[5.25rem] rounded-lg" />
       <Skeleton className="h-[5.25rem] rounded-lg" />
     </div>
-  );
-}
-
-function MonitorPicker({
-  devices,
-  value,
-  onChange,
-}: {
-  devices: MonitorDevice[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const { t } = useTranslation();
-  return (
-    <label className="flex min-w-0 items-center gap-2">
-      <span className="sr-only">{t("choose_monitor")}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="h-8 min-w-0 rounded-md border border-input bg-background px-2 text-xs font-medium text-foreground"
-      >
-        {devices.map((device) => (
-          <option key={device.id} value={device.id}>
-            {deviceName(device)}
-          </option>
-        ))}
-      </select>
-    </label>
   );
 }

@@ -37,6 +37,8 @@ const SCENARIOS = [
   "camera_no_backend",
   "two_cameras",
   "one_camera",
+  "two_monitors",
+  "one_monitor",
   "gateway_ok",
   "gateway_db_down",
   "gateway_down",
@@ -53,9 +55,9 @@ type WidgetKey = keyof typeof manifest.encounterWidgets;
 export function Playground() {
   const queryClient = useQueryClient();
   const [readOnly, setReadOnly] = useState(false);
-  const [monitorConfig, setMonitorConfig] = useState<Record<string, unknown>>(
-    {},
-  );
+  const [waveformsConfig, setWaveformsConfig] = useState<
+    Record<string, unknown>
+  >({});
   const [cameraConfig, setCameraConfig] = useState<Record<string, unknown>>({});
   const [view, setView] = useState<"workspace" | "devices">(() =>
     location.hash === "#devices" ? "devices" : "workspace",
@@ -144,11 +146,9 @@ export function Playground() {
           </label>
         </div>
         <div className="mx-auto flex max-w-[1400px] flex-wrap gap-x-6 gap-y-1 px-6 pb-3 text-sm">
-          <ConfigToggles
-            label="Monitor"
-            config={monitorConfig}
-            onChange={setMonitorConfig}
-            booleans={["show_waveforms"]}
+          <ChannelToggles
+            config={waveformsConfig}
+            onChange={setWaveformsConfig}
           />
           <ConfigToggles
             label="Camera"
@@ -175,9 +175,10 @@ export function Playground() {
             would override the wider variant. A bare grid is one column. */}
           <div className="grid items-start gap-3 @4xl:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
             <div className="min-w-0 space-y-3">
+              <Widget name="bedside_monitor" config={{}} readOnly={readOnly} />
               <Widget
-                name="bedside_monitor"
-                config={monitorConfig}
+                name="bedside_waveforms"
+                config={waveformsConfig}
                 readOnly={readOnly}
               />
             </div>
@@ -232,6 +233,42 @@ function DevicePage({ id, type }: { id: string; type: string }) {
         </div>
       </div>
     </section>
+  );
+}
+
+/** The waveforms widget's channel list; none ticked means all. */
+function ChannelToggles({
+  config,
+  onChange,
+}: {
+  config: Record<string, unknown>;
+  onChange: (next: Record<string, unknown>) => void;
+}) {
+  const channels = Array.isArray(config.channels)
+    ? (config.channels as string[])
+    : [];
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="font-semibold text-soft-foreground">Waveforms</span>
+      {["ecg", "pleth", "resp"].map((channel) => (
+        <label key={channel} className="flex items-center gap-1.5">
+          <input
+            type="checkbox"
+            checked={channels.includes(channel)}
+            onChange={(e) =>
+              onChange({
+                ...config,
+                channels: e.target.checked
+                  ? [...channels, channel]
+                  : channels.filter((c) => c !== channel),
+              })
+            }
+          />
+          <code className="text-xs">{channel}</code>
+        </label>
+      ))}
+      <span className="text-xs text-soft-foreground">(none = all)</span>
+    </div>
   );
 }
 

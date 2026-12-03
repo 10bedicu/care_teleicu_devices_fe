@@ -4,8 +4,12 @@ import { test } from "node:test";
 import {
   bedsideMonitorConfigJsonSchema,
   parseBedsideMonitorConfig,
-  waveformChannelsOf,
 } from "@/widgets/bedside-monitor/config";
+import {
+  bedsideWaveformsConfigJsonSchema,
+  parseBedsideWaveformsConfig,
+  waveformChannelsOf,
+} from "@/widgets/bedside-waveforms/config";
 import {
   cameraConfigJsonSchema,
   parseCameraConfig,
@@ -26,6 +30,7 @@ test("every switch defaults to off, as CARE's editor draws it unsaved", () => {
   for (const schema of [
     cameraConfigJsonSchema,
     bedsideMonitorConfigJsonSchema,
+    bedsideWaveformsConfigJsonSchema,
   ]) {
     for (const [key, node] of Object.entries(props(schema))) {
       if (node.type === "boolean") assert.equal(node.default, false, key);
@@ -45,7 +50,7 @@ test("enums become titled oneOf options and keep their type", () => {
 });
 
 test("array of enums gets titled items for the checkbox list", () => {
-  const channels = props(bedsideMonitorConfigJsonSchema).waveform_channels;
+  const channels = props(bedsideWaveformsConfigJsonSchema).channels;
   assert.equal(channels.type, "array");
   const items = channels.items as Node;
   assert.equal(items.type, "string");
@@ -56,6 +61,7 @@ test("no keyword the editor rejects", () => {
   const text = JSON.stringify([
     cameraConfigJsonSchema,
     bedsideMonitorConfigJsonSchema,
+    bedsideWaveformsConfigJsonSchema,
   ]);
   for (const keyword of ['"$ref"', '"anyOf"', '"allOf"', '"if"']) {
     assert.ok(!text.includes(keyword), `schema uses ${keyword}`);
@@ -63,17 +69,28 @@ test("no keyword the editor rejects", () => {
 });
 
 test("empty config resolves to defaults", () => {
-  assert.deepEqual(parseBedsideMonitorConfig({}).config, {
-    show_waveforms: false,
-    waveform_channels: [],
+  assert.deepEqual(parseBedsideWaveformsConfig({}).config, { channels: [] });
+  assert.deepEqual(parseBedsideMonitorConfig(undefined), {
+    config: {},
+    invalidKeys: [],
   });
   assert.deepEqual(parseCameraConfig(undefined).invalidKeys, []);
 });
 
+test("readings widget has no options and ignores ones it no longer has", () => {
+  assert.equal(bedsideMonitorConfigJsonSchema.type, "object");
+  assert.deepEqual(props(bedsideMonitorConfigJsonSchema), {});
+  // Saved before waveforms became their own widget.
+  assert.deepEqual(
+    parseBedsideMonitorConfig({ show_waveforms: true }).invalidKeys,
+    [],
+  );
+});
+
 test("no channel ticked draws every trace, in monitor order", () => {
-  const all = parseBedsideMonitorConfig({ waveform_channels: [] }).config;
+  const all = parseBedsideWaveformsConfig({ channels: [] }).config;
   assert.deepEqual(waveformChannelsOf(all), ["ecg", "pleth", "resp"]);
-  const two = parseBedsideMonitorConfig({ waveform_channels: ["resp", "ecg"] });
+  const two = parseBedsideWaveformsConfig({ channels: ["resp", "ecg"] });
   assert.deepEqual(waveformChannelsOf(two.config), ["ecg", "resp"]);
 });
 
