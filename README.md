@@ -44,12 +44,16 @@ patient's bed, in a full-bleed tile.
 - Read-only viewers, and anyone the backend refuses camera control (403),
   get the picture without movement controls.
 
-| Setting                  | Default    | What it does                                                               |
-| ------------------------ | ---------- | -------------------------------------------------------------------------- |
-| `show_controls`          | on         | Pan, tilt, zoom and presets on hover or focus (never for read-only users). |
-| `move_to_preset_on_open` | on         | Points the camera at this bed's default preset when the widget opens.      |
-| `pause_when_hidden`      | on         | Stops the stream while off screen or in a background tab.                  |
-| `aspect_ratio`           | Widescreen | `16:9` or `4:3`.                                                           |
+| Setting                      | Default    | What it does when on                                                        |
+| ---------------------------- | ---------- | --------------------------------------------------------------------------- |
+| `hide_controls`              | off        | No pan, tilt, zoom or presets for anyone (read-only users never get them).  |
+| `keep_camera_position`       | off        | Don't turn the camera to this bed's default preset when the widget opens.   |
+| `keep_streaming_when_hidden` | off        | Keep streaming while off screen or in a background tab (paused by default). |
+| `aspect_ratio`               | Widescreen | `16:9` or `4:3`.                                                            |
+
+Every switch is off by default on purpose: CARE's workspace editor doesn't
+apply schema defaults and draws an unsaved switch as off, so a switch that
+defaulted to on would look wrong there.
 
 ### Bedside monitor (`bedside_monitor`)
 
@@ -75,10 +79,10 @@ the monitor linked to the encounter, through its TeleICU gateway.
   while the panel is collapsed, off screen or in a background tab, and each
   viewer's collapsed/expanded choice is remembered in their browser.
 
-| Setting             | Default | What it does                                         |
-| ------------------- | ------- | ---------------------------------------------------- |
-| `show_waveforms`    | off     | Adds a collapsible live waveform panel below vitals. |
-| `waveform_channels` | all     | Which of ECG, Pleth and Respiration to draw.         |
+| Setting             | Default | What it does                                                        |
+| ------------------- | ------- | ------------------------------------------------------------------- |
+| `show_waveforms`    | off     | Adds a collapsible live waveform panel below vitals.                |
+| `waveform_channels` | all     | Which of ECG, Pleth and Respiration to draw. None ticked means all. |
 
 ## Device setup and pages
 
@@ -131,11 +135,18 @@ portless
 
 That serves `https://care-teleicu-devices.localhost/assets/remoteEntry.js`
 (prefixed with the worktree name inside a git worktree; `portless list`
-shows it). Point CARE at it with
-`REACT_ENABLED_APPS=ohcnetwork/care_teleicu_devices_fe@care-teleicu-devices.localhost/assets/remoteEntry.js`
-in care_fe, or through **Admin → Apps** in a running CARE.
+shows it).
 
-Without portless, `npm run dev` serves the same on http://localhost:10120.
+- **Admin → Apps** in a running CARE: add the plug with that `https://` URL
+  as its `meta.url`. This is how the other plugins load under portless.
+- **`REACT_ENABLED_APPS` in care_fe:** use the plain-HTTP port instead,
+  e.g. `ohcnetwork/care_teleicu_devices_fe@localhost:4589/assets/remoteEntry.js`
+  (the port is in portless's output), and open care_fe on its plain
+  `http://localhost:<port>` too. care_fe's `parseCareApp` currently turns
+  any `https://` address into `http://https//…` and forces `http` for every
+  `*.localhost` host, so an HTTPS URL can't be given there yet.
+
+Without portless, `npm run dev` serves the remote on http://localhost:10120.
 
 ### Checks
 

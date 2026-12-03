@@ -7,32 +7,37 @@ import {
   toConfigJsonSchema,
 } from "@/widgets/schema";
 
+/*
+ * Every switch is off by default, phrased so that off is the usual
+ * behaviour. CARE's workspace editor ignores schema defaults and draws an
+ * unsaved switch as off, so a default-on switch would look wrong there.
+ */
 export const cameraConfigSchema = z.object({
-  show_controls: z
+  hide_controls: z
     .boolean()
-    .default(true)
+    .default(false)
     .meta({
-      title: "Show camera controls",
+      title: "Hide camera controls",
       description:
-        "Pan, tilt, zoom and preset controls appear on hover or focus. People who can't edit the encounter never see them.",
+        "Pan, tilt, zoom and presets normally appear on hover or focus for people who can edit the encounter. Turn on to make this widget view only for everyone.",
       ...SWITCH,
     }),
-  move_to_preset_on_open: z
+  keep_camera_position: z
     .boolean()
-    .default(true)
+    .default(false)
     .meta({
-      title: "Point the camera at this bed when opened",
+      title: "Leave the camera where it is",
       description:
-        "Moves the camera to the bed's default preset. Everyone watching that camera sees it move.",
+        "Normally the camera turns to this bed's default preset when the widget opens, and everyone watching it sees it move. Turn on to never move it on open.",
       ...SWITCH,
     }),
-  pause_when_hidden: z
+  keep_streaming_when_hidden: z
     .boolean()
-    .default(true)
+    .default(false)
     .meta({
-      title: "Pause video when not visible",
+      title: "Keep streaming when not visible",
       description:
-        "Stops the stream while the widget is off screen or the tab is in the background, to spare gateway bandwidth.",
+        "Normally the stream pauses while the widget is off screen or the tab is in the background, to spare gateway bandwidth.",
       ...SWITCH,
     }),
   aspect_ratio: z
@@ -40,6 +45,7 @@ export const cameraConfigSchema = z.object({
     .default("16:9")
     .meta({
       title: "Aspect ratio",
+      description: "Widescreen unless set.",
       [OPTION_TITLES]: { "16:9": "Widescreen", "4:3": "Standard (4 by 3)" },
     }),
 });

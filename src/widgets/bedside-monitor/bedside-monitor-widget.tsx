@@ -15,8 +15,8 @@ import { useTranslation } from "@/lib/i18n";
 import { usePersistentState } from "@/lib/storage";
 import type { EncounterWidgetProps } from "@/types/care";
 import {
-  WAVEFORM_CHANNELS,
   parseBedsideMonitorConfig,
+  waveformChannelsOf,
 } from "@/widgets/bedside-monitor/config";
 import {
   FeedNotice,
@@ -40,10 +40,6 @@ import {
   WidgetError,
   WidgetLoading,
 } from "@/components/widget-states";
-
-/** Draw lanes in monitor order whatever order the config lists them. */
-const orderChannels = (channels: WaveChannel[]) =>
-  WAVEFORM_CHANNELS.filter((channel) => channels.includes(channel));
 
 export default function BedsideMonitorWidget(props: EncounterWidgetProps) {
   return (
@@ -95,13 +91,16 @@ function BedsideMonitor({
         />,
       );
     }
+    const location = encounter.current_location?.name;
     return panel(
       <WidgetEmpty
         icon={<MonitorOff className="size-8 text-placeholder-foreground" />}
-        title={t("no_monitor_title")}
-        description={t("no_monitor_description", {
-          location: encounter.current_location?.name ?? t("this_bed"),
-        })}
+        title={location ? t("no_monitor_title") : t("no_monitor_no_bed_title")}
+        description={
+          location
+            ? t("no_monitor_description", { location })
+            : t("no_monitor_no_bed_description")
+        }
       />,
     );
   }
@@ -139,7 +138,7 @@ function BedsideMonitor({
       device={device}
       locationName={encounter.current_location?.name}
       facilityId={encounter.facility.id}
-      waveforms={config.show_waveforms ? config.waveform_channels : null}
+      waveforms={config.show_waveforms ? waveformChannelsOf(config) : null}
       picker={picker}
       panel={panel}
     />
@@ -202,7 +201,7 @@ function LiveMonitor({
       {waveforms && waveforms.length > 0 && (
         <WaveformSection
           url={url}
-          channels={orderChannels(waveforms)}
+          channels={waveforms}
           vitals={feed.vitals}
           live={live}
         />

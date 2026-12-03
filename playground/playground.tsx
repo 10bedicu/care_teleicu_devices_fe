@@ -34,6 +34,7 @@ const SCENARIOS = [
   "camera_drop",
   "camera_offline",
   "camera_forbidden",
+  "camera_no_backend",
   "two_cameras",
   "one_camera",
   "gateway_ok",
@@ -154,9 +155,9 @@ export function Playground() {
             config={cameraConfig}
             onChange={setCameraConfig}
             booleans={[
-              "show_controls",
-              "move_to_preset_on_open",
-              "pause_when_hidden",
+              "hide_controls",
+              "keep_camera_position",
+              "keep_streaming_when_hidden",
             ]}
           />
         </div>
@@ -252,11 +253,7 @@ function ConfigToggles({
         <label key={key} className="flex items-center gap-1.5">
           <input
             type="checkbox"
-            checked={
-              config[key] === undefined
-                ? key !== "show_waveforms"
-                : !!config[key]
-            }
+            checked={config[key] === true}
             onChange={(e) => onChange({ ...config, [key]: e.target.checked })}
           />
           <code className="text-xs">{key}</code>

@@ -40,6 +40,15 @@
   }
 }
 
+/*
+ * CARE sets `.reduce-motion` on <html> from the OS setting or its own
+ * Appearance preference. `motion-safe:` only sees the OS one, so honour
+ * CARE's too. (Waveforms keep sweeping: they are data, not decoration.)
+ */
+:root.reduce-motion .teleicu [class*="animate-"] {
+  animation: none !important;
+}
+
 /* Plugin-only motion. Names are prefixed so they can't meet the host's. */
 @theme {
   --animate-teleicu-heartbeat: teleicu-heartbeat var(--beat, 1s) ease-out

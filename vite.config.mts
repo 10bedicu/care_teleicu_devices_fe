@@ -44,7 +44,8 @@ export default defineConfig(({ command }) => ({
   ],
   build: {
     target: "es2022",
-    minify: false,
+    minify: true,
+    sourcemap: true,
     cssCodeSplit: false,
     modulePreload: false,
     rollupOptions: {

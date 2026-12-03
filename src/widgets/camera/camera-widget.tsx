@@ -75,7 +75,11 @@ function Camera({
   }
   if (cameras.error) {
     return panel(
-      <WidgetError onRetry={cameras.refetch} isRetrying={cameras.isFetching} />,
+      <WidgetError
+        error={cameras.error}
+        onRetry={cameras.refetch}
+        isRetrying={cameras.isFetching}
+      />,
     );
   }
 

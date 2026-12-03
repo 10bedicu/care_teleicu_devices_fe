@@ -1,7 +1,8 @@
-import { AlertCircle, Settings2 } from "lucide-react";
+import { AlertCircle, PlugZap, Settings2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useTranslation } from "@/lib/i18n";
+import { HttpError } from "@/lib/request";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -17,15 +18,30 @@ export function WidgetLoading({ className }: { className?: string }) {
   );
 }
 
-/** Load failure with a retry, as core's `ClinicalListError`. */
+/**
+ * Load failure with a retry, as core's `ClinicalListError`. A 404 from one of
+ * the plugin's own API routes means CARE's server doesn't have the TeleICU
+ * backend plugin, which no retry will fix, so that gets its own message.
+ */
 export function WidgetError({
+  error,
   onRetry,
   isRetrying,
 }: {
+  error?: unknown;
   onRetry: () => unknown;
   isRetrying?: boolean;
 }) {
   const { t } = useTranslation();
+  if (error instanceof HttpError && error.status === 404) {
+    return (
+      <EmptyState
+        icon={<PlugZap className="size-8 text-placeholder-foreground" />}
+        title={t("backend_missing_title")}
+        description={t("backend_missing_description")}
+      />
+    );
+  }
   return (
     <Alert variant="destructive">
       <AlertCircle aria-hidden="true" />

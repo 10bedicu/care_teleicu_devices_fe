@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   bedsideMonitorConfigJsonSchema,
   parseBedsideMonitorConfig,
+  waveformChannelsOf,
 } from "@/widgets/bedside-monitor/config";
 import {
   cameraConfigJsonSchema,
@@ -16,10 +17,20 @@ const props = (schema: Node) => schema.properties as Record<string, Node>;
 test("camera schema is an object the workspace editor can render", () => {
   assert.equal(cameraConfigJsonSchema.type, "object");
   const p = props(cameraConfigJsonSchema);
-  assert.equal(p.show_controls.type, "boolean");
-  assert.equal(p.show_controls.title, "Show camera controls");
-  assert.deepEqual(p.show_controls["x-ui"], { control: "switch" });
-  assert.equal(p.show_controls.default, true);
+  assert.equal(p.hide_controls.type, "boolean");
+  assert.equal(p.hide_controls.title, "Hide camera controls");
+  assert.deepEqual(p.hide_controls["x-ui"], { control: "switch" });
+});
+
+test("every switch defaults to off, as CARE's editor draws it unsaved", () => {
+  for (const schema of [
+    cameraConfigJsonSchema,
+    bedsideMonitorConfigJsonSchema,
+  ]) {
+    for (const [key, node] of Object.entries(props(schema))) {
+      if (node.type === "boolean") assert.equal(node.default, false, key);
+    }
+  }
 });
 
 test("enums become titled oneOf options and keep their type", () => {
@@ -54,17 +65,24 @@ test("no keyword the editor rejects", () => {
 test("empty config resolves to defaults", () => {
   assert.deepEqual(parseBedsideMonitorConfig({}).config, {
     show_waveforms: false,
-    waveform_channels: ["ecg", "pleth", "resp"],
+    waveform_channels: [],
   });
   assert.deepEqual(parseCameraConfig(undefined).invalidKeys, []);
 });
 
+test("no channel ticked draws every trace, in monitor order", () => {
+  const all = parseBedsideMonitorConfig({ waveform_channels: [] }).config;
+  assert.deepEqual(waveformChannelsOf(all), ["ecg", "pleth", "resp"]);
+  const two = parseBedsideMonitorConfig({ waveform_channels: ["resp", "ecg"] });
+  assert.deepEqual(waveformChannelsOf(two.config), ["ecg", "resp"]);
+});
+
 test("one bad field falls back alone and is reported", () => {
   const { config, invalidKeys } = parseCameraConfig({
-    show_controls: false,
+    hide_controls: true,
     aspect_ratio: "21:9",
   });
-  assert.equal(config.show_controls, false);
+  assert.equal(config.hide_controls, true);
   assert.equal(config.aspect_ratio, "16:9");
   assert.deepEqual(invalidKeys, ["aspect_ratio"]);
 });

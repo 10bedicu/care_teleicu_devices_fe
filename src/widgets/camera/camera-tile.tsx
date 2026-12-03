@@ -78,12 +78,12 @@ export function CameraTile({
   const [controlsBlocked, setControlsBlocked] = useState(false);
   const [step, setStep] = usePersistentState<Step>("camera-step", 1);
 
-  const controlsAllowed = !readOnly && config.show_controls && !controlsBlocked;
+  const controlsAllowed = !readOnly && !config.hide_controls && !controlsBlocked;
 
   // ─── Stream ─────────────────────────────────────────────────────────────
 
   const active = useActiveWhenVisible(rootRef, {
-    enabled: config.pause_when_hidden,
+    enabled: !config.keep_streaming_when_hidden,
     hideAfterMs: PAUSE_AFTER_MS,
   });
 
@@ -180,14 +180,14 @@ export function CameraTile({
   // Point at the bed when the widget opens, once per camera.
   const pointedAt = useRef<string | null>(null);
   useEffect(() => {
-    if (!canControl || !config.move_to_preset_on_open || !presets.data) return;
+    if (!canControl || config.keep_camera_position || !presets.data) return;
     if (pointedAt.current === camera.id) return;
     pointedAt.current = camera.id;
     const target =
       presets.data.find((preset) => preset.is_default) ?? presets.data[0];
     if (target) absolute.mutate(target.ptz);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per camera
-  }, [canControl, config.move_to_preset_on_open, presets.data, camera.id]);
+  }, [canControl, config.keep_camera_position, presets.data, camera.id]);
 
   const currentPosition = async () =>
     (

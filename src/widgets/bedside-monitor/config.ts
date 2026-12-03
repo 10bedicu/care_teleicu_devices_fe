@@ -30,15 +30,25 @@ export const bedsideMonitorConfigSchema = z.object({
         },
       }),
     )
-    .min(1)
-    .default([...WAVEFORM_CHANNELS])
+    // CARE's editor shows an unsaved list with nothing ticked, so an empty
+    // list means "all" rather than "none".
+    .default([])
     .meta({
       title: "Waveform channels",
-      description: "Which traces to draw when waveforms are shown.",
+      description:
+        "Which traces to draw when waveforms are shown. Leave all unticked to draw every trace.",
     }),
 });
 
 export type BedsideMonitorConfig = z.output<typeof bedsideMonitorConfigSchema>;
+
+/** The traces to draw, in monitor order. Nothing ticked means all of them. */
+export const waveformChannelsOf = (config: BedsideMonitorConfig) =>
+  config.waveform_channels.length === 0
+    ? [...WAVEFORM_CHANNELS]
+    : WAVEFORM_CHANNELS.filter((channel) =>
+        config.waveform_channels.includes(channel),
+      );
 
 export const bedsideMonitorConfigJsonSchema = toConfigJsonSchema(
   bedsideMonitorConfigSchema,

@@ -32,7 +32,10 @@ export function StatusChip({ status }: { status: StreamStatus }) {
     return (
       <span
         role="status"
-        className={cn(base, "bg-red-600 text-white shadow-sm")}
+        // A fixed red, not the palette's: CARE's protanopia theme turns the
+        // red scale yellow, which white text can't sit on. "LIVE" is
+        // carried by the word, so the hue needn't change.
+        className={cn(base, "bg-[#dc2626] text-white shadow-sm")}
       >
         <span
           aria-hidden="true"

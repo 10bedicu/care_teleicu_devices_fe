@@ -25,6 +25,8 @@
  *                                 no_gateway | gateway |
  *                                 camera_ok | camera_forbidden |
  *                                 camera_offline | camera_drop |
+ *                                 camera_no_backend (TeleICU backend
+ *                                 plugin missing: /api/camera_device 404s) |
  *                                 one_camera | two_cameras |
  *                                 gateway_ok | gateway_db_down | gateway_down
  */
@@ -72,7 +74,7 @@ const state = {
   scenario: "normal" as Scenario,
   monitorLinked: true,
   monitorHasGateway: true,
-  camera: "ok" as "ok" | "forbidden" | "offline",
+  camera: "ok" as "ok" | "forbidden" | "offline" | "no_backend",
   twoCameras: false,
   gateway: "ok" as "ok" | "db_down" | "down",
 };
@@ -582,6 +584,11 @@ const server = http.createServer((req, res) => {
       send(res, device ? 200 : 404, device ?? { detail: "Not found" });
     });
     return;
+  }
+
+  // Without the TeleICU backend plugin, CARE has no such routes at all.
+  if (parts[1] === "camera_device" && state.camera === "no_backend") {
+    return send(res, 404, { detail: "Not found" });
   }
 
   // /api/camera_device/preset_encounter_cameras/:encounter/

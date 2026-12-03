@@ -13,9 +13,9 @@ import { PresetManager } from "@/devices/camera/preset-manager";
 
 /** On the device page the camera stays put until someone moves it. */
 const DEVICE_PAGE_CONFIG: CameraConfig = {
-  show_controls: true,
-  move_to_preset_on_open: false,
-  pause_when_hidden: true,
+  hide_controls: false,
+  keep_camera_position: true,
+  keep_streaming_when_hidden: false,
   aspect_ratio: "16:9",
 };
 
