@@ -131,18 +131,19 @@ const interpret = (value: number, low: number, high: number): Interpretation =>
   value < low ? "low" : value > high ? "high" : "normal";
 
 const sim = {
-  t: 0,
   hr: 84,
   spo2: 97,
   rr: 18,
   t1: 37.1,
   t2: 36.8,
   bp: { sys: 126, dia: 78, at: new Date(Date.now() - 12 * 60_000) },
+  /** Cycle phase (0–1) per wave, advanced sample by sample so a drifting
+   *  rate bends the rhythm smoothly instead of jumping. */
+  phase: { ecg: 0, pleth: 0.85, resp: 0 },
 };
 
-function ecgAt(time: number, hr: number) {
-  const period = 60 / hr;
-  const p = (time % period) / period;
+/** One heartbeat, P-QRS-T, over a cycle phase p in [0, 1). */
+function ecgAt(p: number) {
   const g = (c: number, w: number, a: number) =>
     a * Math.exp(-(((p - c) / w) ** 2));
   return (
@@ -154,27 +155,31 @@ function ecgAt(time: number, hr: number) {
   );
 }
 
-function plethAt(time: number, hr: number) {
-  const period = 60 / hr;
-  const p = ((((time - 0.12) % period) + period) % period) / period;
+/** One pulse: quick upstroke, decay and a dicrotic notch. */
+function plethAt(p: number) {
   const rise = p < 0.18 ? Math.sin(((p / 0.18) * Math.PI) / 2) : 0;
   const fall = p >= 0.18 ? Math.exp(-(p - 0.18) * 4.2) : 0;
   const notch = 0.12 * Math.exp(-(((p - 0.42) / 0.05) ** 2));
   return rise + fall + notch;
 }
 
-const respAt = (time: number, rr: number) =>
-  Math.sin((time / (60 / rr)) * Math.PI * 2);
+const respAt = (p: number) => Math.sin(p * Math.PI * 2);
 
 function samples(
+  wave: keyof typeof sim.phase,
   rate: number,
-  fn: (time: number) => number,
+  cyclesPerMinute: number,
+  fn: (phase: number) => number,
   scale: (v: number) => number,
 ) {
   const count = Math.round((rate * TICK_MS) / 1000);
-  return Array.from({ length: count }, (_, i) =>
-    Math.round(scale(fn(sim.t + i / rate))),
-  ).join(" ");
+  const step = cyclesPerMinute / 60 / rate;
+  const out: number[] = [];
+  for (let i = 0; i < count; i++) {
+    sim.phase[wave] = (sim.phase[wave] + step) % 1;
+    out.push(Math.round(scale(fn(sim.phase[wave]))));
+  }
+  return out.join(" ");
 }
 
 function base(id: Observation["observation_id"]): Observation {
@@ -303,8 +308,10 @@ function nextMessage(): ObservationMessage {
       "II",
       250,
       samples(
+        "ecg",
         250,
-        (time) => (leadsOff ? 0 : ecgAt(time, sim.hr)),
+        sim.hr,
+        (phase) => (leadsOff ? 0 : ecgAt(phase)),
         (v) => 2048 + v * 600,
       ),
       2048,
@@ -314,11 +321,7 @@ function nextMessage(): ObservationMessage {
     waveform(
       "Pleth",
       125,
-      samples(
-        125,
-        (time) => plethAt(time, sim.hr),
-        (v) => 20 + v * 200,
-      ),
+      samples("pleth", 125, sim.hr, plethAt, (v) => 20 + v * 200),
       0,
       0,
       255,
@@ -326,11 +329,7 @@ function nextMessage(): ObservationMessage {
     waveform(
       "Respiration",
       50,
-      samples(
-        50,
-        (time) => respAt(time, sim.rr),
-        (v) => 128 + v * 90,
-      ),
+      samples("resp", 50, sim.rr, respAt, (v) => 128 + v * 90),
       128,
       0,
       255,
@@ -338,7 +337,6 @@ function nextMessage(): ObservationMessage {
     // The gateway resends the last blood pressure with every message.
     bloodPressure(),
   ];
-  sim.t += TICK_MS / 1000;
   return message;
 }
 
@@ -347,10 +345,7 @@ function nextMessage(): ObservationMessage {
 const sockets = new Set<WebSocket>();
 
 setInterval(() => {
-  if (sockets.size === 0 || state.scenario === "silent") {
-    sim.t += TICK_MS / 1000;
-    return;
-  }
+  if (sockets.size === 0 || state.scenario === "silent") return;
   const payload = JSON.stringify(nextMessage());
   for (const socket of sockets) socket.send(payload);
 }, TICK_MS);

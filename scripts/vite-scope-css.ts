@@ -36,11 +36,13 @@ export function splitSelectors(selector: string): string[] {
 }
 
 export function scopeSelector(selector: string, scope: string): string {
+  // Already scoped only if it starts with the scope class itself, not with a
+  // longer class that shares its prefix (.teleicu vs .teleicu-ecg-paper).
+  const escaped = scope.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const scoped = new RegExp(`^${escaped}(?![\\w-])`);
   return splitSelectors(selector)
     .map((part) =>
-      ROOT_LIKE.test(part) || part.startsWith(scope)
-        ? part
-        : `${scope} ${part}`,
+      ROOT_LIKE.test(part) || scoped.test(part) ? part : `${scope} ${part}`,
     )
     .join(", ");
 }

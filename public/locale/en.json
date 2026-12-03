@@ -22,6 +22,7 @@
   "link_monitor_title": "{{name}} is at {{location}}",
   "link_monitor_unlinks_on_its_own": "It unlinks on its own when the bed gets a new patient.",
   "linking": "Linking…",
+  "live_waveforms": "Live waveforms",
   "loading": "Loading",
   "mean_pressure": "MAP {{value}}",
   "measured_ago": "measured {{time}} ago",
@@ -61,10 +62,19 @@
   "status_monitor_offline": "Monitor offline",
   "status_no_data": "No data",
   "status_reconnecting": "Reconnecting…",
+  "sweep_speed": "25 mm/s",
+  "sweep_speed_resp": "Resp 12.5 mm/s",
   "temperature": "Temp",
   "temperature_secondary": "T2 {{t2}} · ΔT {{delta}}",
   "the_gateway": "the gateway",
   "this_bed": "this bed",
   "try_again": "Try again",
-  "via_gateway": "HL7 · via {{gateway}}"
+  "via_gateway": "HL7 · via {{gateway}}",
+  "wave_ecg": "ECG",
+  "wave_ecg_lead": "ECG {{lead}}",
+  "wave_pleth": "Pleth",
+  "wave_resp": "Resp",
+  "waveform_waiting": "Waiting for {{wave}}…",
+  "waveforms": "Waveforms",
+  "waveforms_collapsed": "Hidden"
 }

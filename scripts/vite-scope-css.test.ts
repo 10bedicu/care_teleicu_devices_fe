@@ -23,6 +23,15 @@ test("scopeSelector prefixes each selector and leaves root-like ones", () => {
   );
 });
 
+test("a class sharing the scope's prefix still gets scoped", () => {
+  assert.equal(
+    scopeSelector(".teleicu-ecg-paper", ".teleicu"),
+    ".teleicu .teleicu-ecg-paper",
+  );
+  assert.equal(scopeSelector(".teleicu .flex", ".teleicu"), ".teleicu .flex");
+  assert.equal(scopeSelector(".teleicu:hover", ".teleicu"), ".teleicu:hover");
+});
+
 test("plugin scopes utilities but not theme, base or keyframes", async () => {
   const css = `
 @layer theme { :root { --color-red-500: red; } }

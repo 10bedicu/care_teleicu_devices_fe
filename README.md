@@ -8,8 +8,8 @@ Requires **care_fe 3.1 or later** (encounter workspaces, TanStack Router,
 CareUI). Earlier versions are not supported.
 
 > **Rebuild in progress.** This branch is a ground-up rewrite for care_fe 3.1.
-> The bedside monitor shows live vitals; waveforms (Phase 2) and the camera
-> feed (Phase 3) are next. Device forms and detail cards return in Phase 4.
+> The bedside monitor (live vitals and waveforms) is done; the camera feed
+> (Phase 3) is next. Device forms and detail cards return in Phase 4.
 
 ## Workspace widgets
 
@@ -45,6 +45,13 @@ the monitor linked to the encounter, through its TeleICU gateway.
   "Link to this encounter" (hidden from read-only viewers).
 - Setup problems (no gateway, no address, a plain `ws://` gateway on an
   HTTPS page) are named, with a link to the device's settings.
+- With `show_waveforms` on, a collapsible dark panel sweeps ECG (lead II
+  when the monitor sends it), pleth and respiration over ECG paper at
+  25 mm/s (respiration at 12.5 mm/s). Chunks from the gateway pass through
+  a jitter buffer sized to the gateway's send interval, so the sweep is
+  steady; gaps pause the trace rather than inventing data. Drawing stops
+  while the panel is collapsed, off screen or in a background tab, and each
+  viewer's collapsed/expanded choice is remembered in their browser.
 
 | Setting             | Default | What it does                                         |
 | ------------------- | ------- | ---------------------------------------------------- |

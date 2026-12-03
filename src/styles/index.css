@@ -20,6 +20,26 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * ECG paper for the waveform panel, always dark. Fine lines every 5 mm and
+ * bold ones every 25 mm (one second at 25 mm/s), at CSS reference size.
+ */
+@layer components {
+  .teleicu-ecg-paper {
+    background-color: #0a0f14;
+    background-image:
+      linear-gradient(to right, rgb(148 163 184 / 0.13) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(148 163 184 / 0.13) 1px, transparent 1px),
+      linear-gradient(to right, rgb(148 163 184 / 0.05) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(148 163 184 / 0.05) 1px, transparent 1px);
+    background-size:
+      94.49px 94.49px,
+      94.49px 94.49px,
+      18.9px 18.9px,
+      18.9px 18.9px;
+  }
+}
+
 /* Plugin-only motion. Names are prefixed so they can't meet the host's. */
 @theme {
   --animate-teleicu-heartbeat: teleicu-heartbeat var(--beat, 1s) ease-out

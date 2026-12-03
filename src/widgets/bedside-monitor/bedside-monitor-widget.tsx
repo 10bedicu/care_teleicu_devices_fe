@@ -10,10 +10,14 @@ import {
 } from "@/features/devices/types";
 import { monitorEndpoint } from "@/features/monitor/endpoint";
 import { useMonitorFeed } from "@/features/monitor/use-monitor-feed";
+import type { WaveChannel } from "@/features/monitor/waveform/channel";
 import { useTranslation } from "@/lib/i18n";
 import { usePersistentState } from "@/lib/storage";
 import type { EncounterWidgetProps } from "@/types/care";
-import { parseBedsideMonitorConfig } from "@/widgets/bedside-monitor/config";
+import {
+  WAVEFORM_CHANNELS,
+  parseBedsideMonitorConfig,
+} from "@/widgets/bedside-monitor/config";
 import {
   FeedNotice,
   FeedStatusBadge,
@@ -24,6 +28,7 @@ import {
   devicePath,
 } from "@/widgets/bedside-monitor/setup-notice";
 import { VitalsGrid } from "@/widgets/bedside-monitor/vitals-grid";
+import { WaveformSection } from "@/widgets/bedside-monitor/waveform-panel";
 
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -35,6 +40,10 @@ import {
   WidgetError,
   WidgetLoading,
 } from "@/components/widget-states";
+
+/** Draw lanes in monitor order whatever order the config lists them. */
+const orderChannels = (channels: WaveChannel[]) =>
+  WAVEFORM_CHANNELS.filter((channel) => channels.includes(channel));
 
 export default function BedsideMonitorWidget(props: EncounterWidgetProps) {
   return (
@@ -51,7 +60,7 @@ function BedsideMonitor({
   readOnly,
 }: EncounterWidgetProps) {
   const { t } = useTranslation();
-  const { invalidKeys } = parseBedsideMonitorConfig(rawConfig);
+  const { config, invalidKeys } = parseBedsideMonitorConfig(rawConfig);
   const devices = useEncounterDevices<MonitorDevice>(
     encounter,
     CARE_TYPES.monitor,
@@ -130,6 +139,7 @@ function BedsideMonitor({
       device={device}
       locationName={encounter.current_location?.name}
       facilityId={encounter.facility.id}
+      waveforms={config.show_waveforms ? config.waveform_channels : null}
       picker={picker}
       panel={panel}
     />
@@ -141,6 +151,7 @@ function LiveMonitor({
   device,
   locationName,
   facilityId,
+  waveforms,
   picker,
   panel,
 }: {
@@ -148,6 +159,8 @@ function LiveMonitor({
   device: MonitorDevice;
   locationName?: string;
   facilityId: string;
+  /** Channels to draw, or null when the workspace keeps waveforms off. */
+  waveforms: WaveChannel[] | null;
   picker: ReactNode;
   panel: (children: ReactNode, actions?: ReactNode) => ReactNode;
 }) {
@@ -184,6 +197,15 @@ function LiveMonitor({
         <VitalsGrid vitals={feed.vitals} dimmed={!live} animate={live} />
       ) : (
         <VitalsSkeleton />
+      )}
+
+      {waveforms && waveforms.length > 0 && (
+        <WaveformSection
+          url={url}
+          channels={orderChannels(waveforms)}
+          vitals={feed.vitals}
+          live={live}
+        />
       )}
 
       <div className="flex items-center justify-between gap-2 border-t border-soft-border px-1 pt-2 text-xs text-placeholder-foreground">
