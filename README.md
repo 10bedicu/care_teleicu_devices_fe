@@ -1,145 +1,126 @@
-# CARE TeleICU Devices Plugin
+# CARE TeleICU Devices
 
-A CARE plugin that adds support for managing TeleICU hardware in CARE — Gateways,
-HL7 Vitals Monitors, and IP Cameras — directly from the facility, location, and
-encounter views.
+A CARE plugin for TeleICU hardware: gateways, bedside vitals monitors (HL7)
+and PTZ cameras. It adds two encounter workspace widgets and the device
+management screens for each device type.
 
-## Overview
+Requires **care_fe 3.1 or later** (encounter workspaces, TanStack Router,
+CareUI). Earlier versions are not supported.
 
-This plugin extends CARE's device management with three integrated device types
-used in TeleICU deployments:
+> **Rebuild in progress.** This branch is a ground-up rewrite for care_fe 3.1.
+> Phase 0 (foundation) is in place; the widgets currently show device
+> discovery only. Device forms and detail cards return in Phase 4.
 
-- **Gateway** — an on-premise bridge that connects bedside hardware (vitals
-  monitors, cameras) to CARE. Provides health checks and acts as the
-  middleware for device communication.
-- **HL7 Vitals Monitor** — a bedside patient monitor that streams HL7 vitals
-  data through the Gateway. The plugin renders a live waveform/vitals view in
-  the encounter overview.
-- **Camera** — a PTZ-capable IP camera. The plugin provides a live feed
-  player, position presets, and PTZ controls scoped to bed/location.
+## Workspace widgets
 
-## Features
+Add them from the workspace editor's **From apps** group. Their types are
+`<plug config slug>.camera` and `<plug config slug>.bedside_monitor`. Both
+hide on closed encounters.
 
-- **Device configuration forms** for Gateway, HL7 Vitals Monitor, and Camera
-  device types, integrated into CARE's device configuration flow.
-- **Show-page cards** rendered on each device's detail page with status,
-  metadata, and quick actions.
-- **Encounter overview widgets**:
-  - Live HL7 vitals waveforms and numerics from the bedside monitor.
-  - Live camera feed with PTZ controls and saved position presets.
-- **Gateway health checks** to surface connectivity and middleware status.
-- **Camera position presets** linked to locations, with reordering support.
-- **Inbuilt presets and preset dropdown** for quick PTZ navigation.
-- **Keyboard shortcuts** for camera control.
-- **i18n** via `react-i18next` (locales in `public/locale/`).
+### Bed camera (`camera`)
 
-## Where to Find This Plugin in CARE
+The live feed of the camera that has a saved position preset for the
+patient's bed.
 
-Once registered, this plugin contributes to the following surfaces in CARE:
+| Setting                  | Default    | What it does                                                               |
+| ------------------------ | ---------- | -------------------------------------------------------------------------- |
+| `show_controls`          | on         | Pan, tilt, zoom and presets on hover or focus (never for read-only users). |
+| `move_to_preset_on_open` | on         | Points the camera at this bed's default preset when the widget opens.      |
+| `pause_when_hidden`      | on         | Stops the stream while off screen or in a background tab.                  |
+| `aspect_ratio`           | Widescreen | `16:9` or `4:3`.                                                           |
 
-1. **Device Configuration** — When adding or editing a device of type
-   `gateway`, `camera`, or `vitals-observation`, the plugin's configuration
-   form is rendered.
-2. **Device Show Page** — Each supported device type renders a plugin-provided
-   card on its detail page.
-3. **Encounter Overview** — For encounters with associated camera or vitals
-   monitor devices, the plugin contributes live feed and vitals widgets.
+### Bedside monitor (`bedside_monitor`)
 
-## Setup
+Live vitals from the monitor linked to the encounter, or an offer to link the
+monitor at the bed.
 
-### Prerequisites
+| Setting             | Default | What it does                                          |
+| ------------------- | ------- | ----------------------------------------------------- |
+| `show_waveforms`    | off     | Adds a collapsible live waveform panel below vitals.  |
+| `waveform_channels` | all     | Which of ECG, Pleth and Respiration to draw.          |
 
-- Node.js `>=22.9.0`
-- A running CARE instance with plugin support
+## Development
 
-### Installation
-
-1. Clone the repository:
-
-   ```bash
-   git clone https://github.com/ohcnetwork/care_teleicu_devices_fe.git
-   cd care_teleicu_devices_fe
-   ```
-
-2. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-## Running the Application
-
-### Development Mode
-
-Start the dev build with file watching and a preview server:
+Node 22.9 or later.
 
 ```bash
-npm run start
+npm install
 ```
 
-The plugin will be served at `http://localhost:10120` and exposes a Module
-Federation `remoteEntry.js` that CARE consumes.
+### Playground
 
-### Build
+Runs the widgets outside CARE against a mock CARE API and gateway, with
+buttons to switch vitals scenarios (tachycardia, leads off, signal loss…).
 
 ```bash
-npm run build
+npm run mock
 ```
 
-Output is written to `dist/`.
+```bash
+npm run dev
+```
 
-### Lint / Format
+Open http://localhost:10120. The mock listens on http://localhost:10121.
+
+### Inside CARE
+
+Build the remote and serve it:
+
+```bash
+npm start
+```
+
+Then point CARE at `http://localhost:10120/assets/remoteEntry.js`, either with
+`REACT_ENABLED_APPS=ohcnetwork/care_teleicu_devices_fe@localhost:10120/assets/remoteEntry.js`
+in care_fe, or through **Admin → Apps** in a running CARE.
+
+### Checks
+
+```bash
+npm run typecheck
+```
 
 ```bash
 npm run lint
-npm run lint-fix
-npm run format
 ```
 
-## Registering the Plugin in CARE
-
-After running the plugin locally (or deploying it), register it in your CARE
-instance:
-
-1. Open your CARE instance and log in as an administrator.
-2. Navigate to the **Admin Dashboard**.
-3. Click **Apps** in the sidebar.
-4. Locate **CARE TeleICU Devices** and open its details.
-5. Click **Start setup** and follow the on-screen instructions.
-
-> **Note**: For production deployments, replace `http://localhost:10120` with
-> your production URL.
-
-## Architecture
-
-This plugin is a Vite + React 19 application built as a Module Federation
-remote (`@originjs/vite-plugin-federation`). CARE loads the plugin's
-`./manifest` export at runtime, which declares the supported device types and
-their UI surfaces:
-
-```ts
-// src/manifest.ts
-devices: [
-  { type: "gateway",            configureForm, showPageCard },
-  { type: "camera",             configureForm, showPageCard, encounterOverview },
-  { type: "vitals-observation", configureForm, showPageCard, encounterOverview },
-]
+```bash
+npm test
 ```
 
-Key folders:
+## How it fits into CARE
 
-- `src/components/{gateway,camera,vitals-observation}/` — device-specific UI
-  (configure form, show-page card, encounter overview).
-- `src/lib/camera/` — camera feed player, PTZ actions, preset APIs.
-- `src/lib/vitals-observation/hl7-monitor/` — HL7 device client and waveform
-  renderer.
-- `src/lib/device/` — shared device API and hooks (including gateway health
-  checks).
+- **Federation.** `vite build` produces `dist/assets/remoteEntry.js`
+  exposing `./manifest` (`src/manifest.ts`). React, react-dom,
+  react-i18next, TanStack Query, TanStack Router and sonner come from the
+  host; keep `shared` in `vite.config.mts` in step with care_fe's.
+- **Styles.** The plugin ships Tailwind utilities but no preflight. Colours,
+  radii and fonts resolve to CARE's own CSS variables, so colour-blind
+  themes, high contrast and the font-size setting apply unchanged. The build
+  scopes every utility under `.teleicu` (`scripts/vite-scope-css.ts`); every
+  widget renders inside `PluginRoot`, which carries that class.
+- **UI primitives.** `src/components/ui/` holds verbatim copies of care_fe's
+  CareUI components. Don't restyle them; refresh them from care_fe.
+- **Widget chrome.** CARE draws no frame around plugin widgets.
+  `WidgetPanel` reproduces core's clinical panel (title, collapse).
+- **Config.** Each widget's settings are one zod schema
+  (`src/widgets/*/config.ts`), turned into the JSON Schema the workspace
+  editor renders and used to parse saved config at render time.
+- **Translations.** Bundled from `public/locale/` and added to CARE's i18next
+  under the `teleicu` namespace.
 
-## Contributing
-
-Issues and pull requests are welcome. Please run `npm run lint` and
-`npm run format` before submitting changes.
+```
+src/
+  manifest.ts            what CARE loads
+  widgets/               workspace widgets and their config schemas
+  features/              devices, camera, monitor: API, types, logic
+  components/            plugin building blocks (panel, states, root)
+  components/ui/         vendored CareUI primitives
+  lib/                   request client, i18n, runtime, storage
+  shims/                 ESM use-sync-external-store for shared React
+playground/              dev harness (not shipped)
+scripts/                 mock server, CSS scoping, locale sorting
+```
 
 ## License
 

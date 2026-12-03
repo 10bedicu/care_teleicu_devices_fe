@@ -1,29 +1,26 @@
 {
-    "singleQuote": false,
-    "useTabs": false,
-    "tabWidth": 2,
-    "semi": true,
-    "endOfLine": "auto",
-    "jsxSingleQuote": false,
-    "arrowParens": "always",
-    "tailwindFunctions": [
-        "classNames"
-    ],
-    "importOrder": [
-        "<THIRD_PARTY_MODULES>",
-        "^@/lib/(.*)$",
-        "^@/CAREUI/(.*)$",
-        "^@/components/ui/(.*)$",
-        "^@/components/(.*)$",
-        "^@/hooks/(.*)$",
-        "^@/common/(.*)$",
-        "^@/(.*)$",
-        "^[./]"
-    ],
-    "importOrderSeparation": true,
-    "importOrderSortSpecifiers": true,
-    "plugins": [
-        "prettier-plugin-tailwindcss",
-        "@trivago/prettier-plugin-sort-imports"
-    ]
+  "singleQuote": false,
+  "useTabs": false,
+  "tabWidth": 2,
+  "semi": true,
+  "endOfLine": "auto",
+  "jsxSingleQuote": false,
+  "arrowParens": "always",
+  "tailwindFunctions": ["cn", "cva"],
+  "tailwindStylesheet": "./src/styles/index.css",
+  "importOrder": [
+    "<THIRD_PARTY_MODULES>",
+    "^@/(features|lib|types|widgets)/(.*)$",
+    "^@/components/ui/(.*)$",
+    "^@/components/(.*)$",
+    "^@/(.*)$",
+    "^@locale/(.*)$",
+    "^[./]"
+  ],
+  "importOrderSeparation": true,
+  "importOrderSortSpecifiers": true,
+  "plugins": [
+    "@trivago/prettier-plugin-sort-imports",
+    "prettier-plugin-tailwindcss"
+  ]
 }

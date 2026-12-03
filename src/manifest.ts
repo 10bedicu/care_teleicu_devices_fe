@@ -1,43 +1,39 @@
-import { ActivityIcon, CctvIcon, ServerIcon } from "lucide-react";
+import { Activity, Cctv, Server } from "lucide-react";
+import { lazy } from "react";
 
-import { CameraDeviceConfigureForm } from "@/components/camera/configure-form";
-import { CameraEncounterOverview } from "@/components/camera/encounter-overview";
-import { CameraShowPageCard } from "@/components/camera/show-page-card";
-import { GatewayDeviceConfigureForm } from "@/components/gateway/configure-form";
-import { GatewayShowPageCard } from "@/components/gateway/show-page-card";
-import { VitalsObservationConfigureForm } from "@/components/vitals-observation/configure-form";
-import { VitalsObservationEncounterOverview } from "@/components/vitals-observation/encounter-overview";
-import { VitalsObservationShowPageCard } from "@/components/vitals-observation/show-page-card";
+import type { PluginManifest } from "@/types/care";
+import { bedsideMonitorConfigJsonSchema } from "@/widgets/bedside-monitor/config";
+import { cameraConfigJsonSchema } from "@/widgets/camera/config";
 
-import routes from "./routes";
-
+/**
+ * Registered with CARE 3.1+. Workspace widget types are
+ * `<plug config slug>.camera` and `<plug config slug>.bedside_monitor`.
+ */
 const manifest = {
-  plugin: "care-gateway-device",
-  routes,
-  extends: [],
-  components: {},
+  plugin: "care_teleicu_devices",
+  routes: {},
+  encounterWidgets: {
+    camera: {
+      component: lazy(() => import("@/widgets/camera/camera-widget")),
+      configSchema: cameraConfigJsonSchema,
+      // A live feed of a discharged patient's bed shows someone else.
+      requiresActiveEncounter: true,
+    },
+    bedside_monitor: {
+      component: lazy(
+        () => import("@/widgets/bedside-monitor/bedside-monitor-widget"),
+      ),
+      configSchema: bedsideMonitorConfigJsonSchema,
+      requiresActiveEncounter: true,
+    },
+  },
+  // Device forms and detail cards return in Phase 4. The types stay
+  // registered so CARE keeps offering them when creating a device.
   devices: [
-    {
-      type: "gateway",
-      icon: ServerIcon,
-      configureForm: GatewayDeviceConfigureForm,
-      showPageCard: GatewayShowPageCard,
-    },
-    {
-      type: "camera",
-      configureForm: CameraDeviceConfigureForm,
-      icon: CctvIcon,
-      showPageCard: CameraShowPageCard,
-      encounterOverview: CameraEncounterOverview,
-    },
-    {
-      type: "vitals-observation",
-      icon: ActivityIcon,
-      configureForm: VitalsObservationConfigureForm,
-      showPageCard: VitalsObservationShowPageCard,
-      encounterOverview: VitalsObservationEncounterOverview,
-    },
+    { type: "gateway", icon: Server },
+    { type: "camera", icon: Cctv },
+    { type: "vitals-observation", icon: Activity },
   ],
-} as const;
+} satisfies PluginManifest;
 
 export default manifest;

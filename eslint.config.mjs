@@ -1,68 +1,25 @@
 import eslint from "@eslint/js";
-import tseslint from "@typescript-eslint/eslint-plugin";
-import tsParser from "@typescript-eslint/parser";
-import i18nextPlugin from "eslint-plugin-i18next";
-import noRelativeImportPaths from "eslint-plugin-no-relative-import-paths";
-import eslintPluginPrettierRecommended from "eslint-plugin-prettier/recommended";
-import reactPlugin from "eslint-plugin-react";
-import reactHooksPlugin from "eslint-plugin-react-hooks";
+import prettier from "eslint-config-prettier";
+import i18next from "eslint-plugin-i18next";
+import react from "eslint-plugin-react";
+import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
+import tseslint from "typescript-eslint";
 
-export default [
-  // Base configuration
-  {
-    ignores: [
-      "**/dist",
-      "**/public",
-      "**/lib",
-      "**/build",
-      "**/*.css",
-      "**/*.csv",
-      "**/Dockerfile",
-    ],
-  },
+export default tseslint.config(
+  { ignores: ["dist", "node_modules", "public"] },
   eslint.configs.recommended,
-
-  // Global settings for all JavaScript/TypeScript files
+  ...tseslint.configs.recommended,
   {
-    files: ["**/*.{js,jsx,ts,tsx,mjs,mts}"],
+    files: ["**/*.{ts,tsx,mts,mjs}"],
     languageOptions: {
-      ecmaVersion: 12,
+      ecmaVersion: 2022,
       sourceType: "module",
-      globals: {
-        ...globals.browser,
-        ...globals.node,
-        React: true,
-      },
-      parser: tsParser,
-      parserOptions: {
-        project: "./tsconfig.app.json",
-      },
+      globals: { ...globals.browser, ...globals.node },
     },
-    settings: {
-      react: {
-        version: "detect",
-      },
-    },
-    linterOptions: {
-      reportUnusedDisableDirectives: true,
-    },
-  },
-
-  // TypeScript-specific rules
-  {
-    files: ["**/*.{ts,tsx}"],
-    plugins: {
-      "@typescript-eslint": tseslint,
-    },
-    languageOptions: {
-      parser: tsParser,
-      parserOptions: {
-        project: "./tsconfig.app.json",
-      },
-    },
+    settings: { react: { version: "detect" } },
+    linterOptions: { reportUnusedDisableDirectives: true },
     rules: {
-      ...tseslint.configs.recommended.rules,
       "@typescript-eslint/no-unused-vars": [
         "error",
         {
@@ -71,71 +28,71 @@ export default [
           caughtErrorsIgnorePattern: "^_",
         },
       ],
-      "@typescript-eslint/no-unused-expressions": [
-        "error",
-        { allowShortCircuit: true, allowTernary: true },
-      ],
-      "@typescript-eslint/no-explicit-any": "warn",
-      "no-undef": "off",
-    },
-  },
-
-  // React-specific rules
-  {
-    files: ["**/*.{jsx,tsx}"],
-    plugins: {
-      react: reactPlugin,
-      "react-hooks": reactHooksPlugin,
-    },
-    rules: {
-      ...reactPlugin.configs.recommended.rules,
-      ...reactHooksPlugin.configs.recommended.rules,
-      "react/prop-types": "off",
-      "react/no-children-prop": "off",
-      "react/no-unescaped-entities": "off",
-    },
-  },
-  // No Relative import paths rule
-  {
-    files: ["**/*.{js,jsx,ts,tsx}"],
-    plugins: {
-      "no-relative-import-paths": noRelativeImportPaths,
-    },
-    rules: {
-      "no-relative-import-paths/no-relative-import-paths": [
+      "@typescript-eslint/no-explicit-any": "error",
+      "no-restricted-imports": [
         "error",
         {
-          allowSameFolder: true,
-          prefix: "@",
+          paths: [
+            {
+              name: "i18next",
+              message:
+                "i18next is not shared with the host. Use useTranslation from @/lib/i18n.",
+            },
+            {
+              name: "raviger",
+              message: "CARE 3.1 uses @tanstack/react-router.",
+            },
+          ],
+          patterns: [
+            {
+              group: ["../*"],
+              message: "Use the @/ alias instead of parent-relative imports.",
+            },
+          ],
         },
       ],
     },
   },
-
-  // i18next plugin rules
   {
-    files: ["**/*.{js,jsx,ts,tsx}"],
-    plugins: {
-      i18next: i18nextPlugin,
-    },
+    files: ["**/*.tsx"],
+    plugins: { react, "react-hooks": reactHooks, i18next },
     rules: {
-      ...i18nextPlugin.configs.recommended.rules,
+      ...react.configs.recommended.rules,
+      ...react.configs["jsx-runtime"].rules,
+      ...reactHooks.configs.recommended.rules,
+      "react/prop-types": "off",
       "i18next/no-literal-string": [
-        "warn",
+        "error",
         {
           mode: "jsx-only",
           "jsx-attributes": {
-            include: ["label", "placeholder", "error", "title"],
-            exclude: [".*"],
+            include: ["aria-label", "title", "placeholder", "alt", "label"],
           },
-          callees: {
-            exclude: [".*"],
-          },
+          callees: { exclude: [".*"] },
         },
       ],
     },
   },
-
-  // Add prettier recommended config last
-  eslintPluginPrettierRecommended,
-];
+  {
+    // The playground is a dev harness that plays host (it owns i18next).
+    files: ["playground/**"],
+    rules: {
+      "i18next/no-literal-string": "off",
+      "no-restricted-imports": "off",
+    },
+  },
+  {
+    // Node scripts sit outside src and have no @/ alias.
+    files: ["scripts/**"],
+    rules: { "no-restricted-imports": "off" },
+  },
+  {
+    // Vendored CareUI primitives: kept byte-for-byte with care_fe.
+    files: ["src/components/ui/**"],
+    rules: {
+      "i18next/no-literal-string": "off",
+      "react-hooks/exhaustive-deps": "off",
+    },
+  },
+  prettier,
+);

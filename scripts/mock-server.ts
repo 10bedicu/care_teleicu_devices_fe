@@ -1,0 +1,429 @@
+/**
+ * Local stand-in for CARE's device endpoints and a TeleICU gateway, for the
+ * playground (`npm run dev`) and for manual testing.
+ *
+ *   npm run mock            # http + ws on :10121
+ *
+ * HTTP (CARE API shape):
+ *   GET  /api/v1/facility/:facility/device/?care_type&current_encounter&current_location
+ *   POST /api/v1/facility/:facility/device/:id/associate_encounter/
+ *   GET  /api/camera_device/preset_encounter_cameras/:encounter/
+ * WebSocket (gateway shape, see src/features/monitor/protocol.ts):
+ *   /observations/:monitorAddress
+ * Control:
+ *   GET  /__mock/state
+ *   POST /__mock/scenario/:name   normal | tachycardia | desaturation |
+ *                                 leads_off | silent | disconnect | unlink | link
+ */
+import http from "node:http";
+import { type WebSocket, WebSocketServer } from "ws";
+
+import type {
+  Interpretation,
+  Observation,
+  ObservationMessage,
+} from "../src/features/monitor/protocol";
+
+const PORT = Number(process.env.MOCK_PORT ?? 10121);
+const TICK_MS = 500;
+
+const ENCOUNTER_ID = "enc-1";
+const LOCATION_ID = "loc-icu-04";
+const MONITOR_ADDRESS = "192.168.1.14";
+
+type Scenario =
+  "normal" | "tachycardia" | "desaturation" | "leads_off" | "silent";
+
+const state = {
+  scenario: "normal" as Scenario,
+  monitorLinked: true,
+};
+
+// ─── Devices ────────────────────────────────────────────────────────────────
+
+const gateway = {
+  id: "gw-1",
+  registered_name: "ICU-GW-01",
+  user_friendly_name: "ICU gateway",
+  status: "active",
+  availability_status: "available",
+  care_type: "gateway",
+  care_metadata: { endpoint_address: `localhost:${PORT}`, insecure: true },
+};
+
+function devices() {
+  return [
+    {
+      ...gateway,
+      current_location: LOCATION_ID,
+      current_encounter: null,
+    },
+    {
+      id: "mon-1",
+      registered_name: "MX450-0412",
+      user_friendly_name: "Bed 4 monitor",
+      status: "active",
+      availability_status: "available",
+      care_type: "vitals-observation",
+      care_metadata: {
+        type: "HL7-Monitor",
+        endpoint_address: MONITOR_ADDRESS,
+        gateway,
+      },
+      current_location: LOCATION_ID,
+      current_encounter: state.monitorLinked ? ENCOUNTER_ID : null,
+    },
+    {
+      id: "cam-1",
+      registered_name: "CAM-ICU-04",
+      user_friendly_name: "ICU camera",
+      status: "active",
+      availability_status: "available",
+      care_type: "camera",
+      care_metadata: {
+        type: "ONVIF",
+        endpoint_address: "192.168.1.64",
+        stream_id: "cam-icu-04",
+        gateway,
+      },
+      current_location: LOCATION_ID,
+      current_encounter: null,
+    },
+  ];
+}
+
+const listResponse = <T>(results: T[]) => ({ count: results.length, results });
+
+function publicDevice(device: ReturnType<typeof devices>[number]) {
+  const { current_location: _l, current_encounter: _e, ...rest } = device;
+  return rest;
+}
+
+// ─── Vitals simulator ───────────────────────────────────────────────────────
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const gatewayTime = (d = new Date()) =>
+  `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ` +
+  `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+
+const drift = (value: number, target: number, step: number) =>
+  value + (target - value) * 0.08 + (Math.random() - 0.5) * step;
+
+const interpret = (value: number, low: number, high: number): Interpretation =>
+  value < low ? "low" : value > high ? "high" : "normal";
+
+const sim = {
+  t: 0,
+  hr: 84,
+  spo2: 97,
+  rr: 18,
+  t1: 37.1,
+  t2: 36.8,
+  bp: { sys: 126, dia: 78, at: new Date(Date.now() - 12 * 60_000) },
+};
+
+function ecgAt(time: number, hr: number) {
+  const period = 60 / hr;
+  const p = (time % period) / period;
+  const g = (c: number, w: number, a: number) =>
+    a * Math.exp(-(((p - c) / w) ** 2));
+  return (
+    g(0.12, 0.035, 0.12) +
+    g(0.27, 0.012, -0.18) +
+    g(0.3, 0.012, 1) +
+    g(0.33, 0.014, -0.32) +
+    g(0.58, 0.06, 0.24)
+  );
+}
+
+function plethAt(time: number, hr: number) {
+  const period = 60 / hr;
+  const p = ((((time - 0.12) % period) + period) % period) / period;
+  const rise = p < 0.18 ? Math.sin(((p / 0.18) * Math.PI) / 2) : 0;
+  const fall = p >= 0.18 ? Math.exp(-(p - 0.18) * 4.2) : 0;
+  const notch = 0.12 * Math.exp(-(((p - 0.42) / 0.05) ** 2));
+  return rise + fall + notch;
+}
+
+const respAt = (time: number, rr: number) =>
+  Math.sin((time / (60 / rr)) * Math.PI * 2);
+
+function samples(
+  rate: number,
+  fn: (time: number) => number,
+  scale: (v: number) => number,
+) {
+  const count = Math.round((rate * TICK_MS) / 1000);
+  return Array.from({ length: count }, (_, i) =>
+    Math.round(scale(fn(sim.t + i / rate))),
+  ).join(" ");
+}
+
+function base(id: Observation["observation_id"]): Observation {
+  return {
+    observation_id: id,
+    device_id: MONITOR_ADDRESS,
+    "date-time": gatewayTime(),
+    "patient-id": "MRN-0042",
+    "patient-name": null,
+    status: "final",
+    value: null,
+    unit: null,
+    interpretation: null,
+    "low-limit": null,
+    "high-limit": null,
+    systolic: null,
+    diastolic: null,
+    map: null,
+    "wave-name": null,
+    resolution: null,
+    "sampling rate": null,
+    "data-baseline": null,
+    "data-low-limit": null,
+    "data-high-limit": null,
+    data: null,
+  };
+}
+
+function numeric(
+  id: Observation["observation_id"],
+  value: number | null,
+  unit: string,
+  low: number,
+  high: number,
+  status: Observation["status"] = "final",
+): Observation {
+  return {
+    ...base(id),
+    status,
+    value,
+    unit,
+    interpretation: value === null ? "NA" : interpret(value, low, high),
+    "low-limit": low,
+    "high-limit": high,
+  };
+}
+
+function bloodPressure(): Observation {
+  const { sys, dia, at } = sim.bp;
+  const map = Math.round(dia + (sys - dia) / 3);
+  const part = (value: number, low: number, high: number) => ({
+    value,
+    unit: "mmHg",
+    interpretation: interpret(value, low, high),
+    "low-limit": low,
+    "high-limit": high,
+  });
+  return {
+    ...base("blood-pressure"),
+    "date-time": gatewayTime(at),
+    systolic: part(sys, 90, 160),
+    diastolic: part(dia, 50, 90),
+    map: part(map, 60, 110),
+  };
+}
+
+function waveform(
+  name: "II" | "Pleth" | "Respiration",
+  rate: number,
+  data: string,
+  baseline: number,
+  low: number,
+  high: number,
+): Observation {
+  return {
+    ...base("waveform"),
+    "wave-name": name,
+    resolution: "1uV",
+    "sampling rate": `${rate}/sec`,
+    "data-baseline": baseline,
+    "data-low-limit": low,
+    "data-high-limit": high,
+    data,
+  };
+}
+
+function nextMessage(): ObservationMessage {
+  const target = {
+    hr: state.scenario === "tachycardia" ? 134 : 84,
+    spo2: state.scenario === "desaturation" ? 86 : 97,
+  };
+  sim.hr = drift(sim.hr, target.hr, 1.2);
+  sim.spo2 = Math.min(100, drift(sim.spo2, target.spo2, 0.4));
+  sim.rr = drift(sim.rr, 18, 0.6);
+  sim.t1 = drift(sim.t1, 37.1, 0.02);
+  sim.t2 = drift(sim.t2, 36.8, 0.02);
+  if (Date.now() - sim.bp.at.getTime() > 15 * 60_000) {
+    sim.bp = {
+      sys: Math.round(118 + Math.random() * 14),
+      dia: Math.round(72 + Math.random() * 10),
+      at: new Date(),
+    };
+  }
+
+  const leadsOff = state.scenario === "leads_off";
+  const hr = Math.round(sim.hr);
+  const message: ObservationMessage = [
+    numeric(
+      "heart-rate",
+      leadsOff ? null : hr,
+      "bpm",
+      50,
+      120,
+      leadsOff ? "Message-Leads Off" : "final",
+    ),
+    numeric("pulse-rate", hr - 2, "bpm", 50, 120),
+    numeric("SpO2", Math.round(sim.spo2), "%", 90, 100),
+    numeric("respiratory-rate", Math.round(sim.rr), "/min", 8, 30),
+    numeric("body-temperature1", Number(sim.t1.toFixed(1)), "deg C", 36, 38),
+    numeric("body-temperature2", Number(sim.t2.toFixed(1)), "deg C", 36, 38),
+    waveform(
+      "II",
+      250,
+      samples(
+        250,
+        (time) => (leadsOff ? 0 : ecgAt(time, sim.hr)),
+        (v) => 2048 + v * 600,
+      ),
+      2048,
+      1448,
+      2848,
+    ),
+    waveform(
+      "Pleth",
+      125,
+      samples(
+        125,
+        (time) => plethAt(time, sim.hr),
+        (v) => 20 + v * 200,
+      ),
+      0,
+      0,
+      255,
+    ),
+    waveform(
+      "Respiration",
+      50,
+      samples(
+        50,
+        (time) => respAt(time, sim.rr),
+        (v) => 128 + v * 90,
+      ),
+      128,
+      0,
+      255,
+    ),
+    // The gateway resends the last blood pressure with every message.
+    bloodPressure(),
+  ];
+  sim.t += TICK_MS / 1000;
+  return message;
+}
+
+// ─── Servers ────────────────────────────────────────────────────────────────
+
+const sockets = new Set<WebSocket>();
+
+setInterval(() => {
+  if (sockets.size === 0 || state.scenario === "silent") {
+    sim.t += TICK_MS / 1000;
+    return;
+  }
+  const payload = JSON.stringify(nextMessage());
+  for (const socket of sockets) socket.send(payload);
+}, TICK_MS);
+
+function send(res: http.ServerResponse, status: number, body: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+const server = http.createServer((req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
+  res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  if (req.method === "OPTIONS") return void res.writeHead(204).end();
+
+  const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
+  const parts = url.pathname.split("/").filter(Boolean);
+  const query = url.searchParams;
+
+  // /api/v1/facility/:facility/device/
+  if (
+    req.method === "GET" &&
+    parts.length === 5 &&
+    parts[2] === "facility" &&
+    parts[4] === "device"
+  ) {
+    const results = devices().filter(
+      (d) =>
+        (!query.get("care_type") || d.care_type === query.get("care_type")) &&
+        (!query.get("current_encounter") ||
+          d.current_encounter === query.get("current_encounter")) &&
+        (!query.get("current_location") ||
+          d.current_location === query.get("current_location")),
+    );
+    return send(res, 200, listResponse(results.map(publicDevice)));
+  }
+
+  // /api/v1/facility/:facility/device/:id/associate_encounter/
+  if (req.method === "POST" && parts[6] === "associate_encounter") {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      const { encounter } = JSON.parse(body || "{}");
+      if (parts[5] === "mon-1")
+        state.monitorLinked = encounter === ENCOUNTER_ID;
+      const device = devices().find((d) => d.id === parts[5]);
+      send(res, device ? 200 : 404, device ?? { detail: "Not found" });
+    });
+    return;
+  }
+
+  // /api/camera_device/preset_encounter_cameras/:encounter/
+  if (req.method === "GET" && parts[2] === "preset_encounter_cameras") {
+    const cameras =
+      parts[3] === ENCOUNTER_ID
+        ? devices().filter((d) => d.care_type === "camera")
+        : [];
+    return send(res, 200, listResponse(cameras.map(publicDevice)));
+  }
+
+  if (parts[0] === "__mock") {
+    if (req.method === "POST" && parts[1] === "scenario") {
+      const name = parts[2];
+      if (name === "disconnect") {
+        for (const socket of sockets) socket.close(1012, "mock disconnect");
+      } else if (name === "unlink" || name === "link") {
+        state.monitorLinked = name === "link";
+      } else {
+        state.scenario = name as Scenario;
+      }
+    }
+    return send(res, 200, { ...state, clients: sockets.size });
+  }
+
+  send(res, 404, { detail: "Not found" });
+});
+
+const wss = new WebSocketServer({ noServer: true });
+
+server.on("upgrade", (req, socket, head) => {
+  const match = req.url?.match(/^\/observations\/([^/?]+)/);
+  if (!match || decodeURIComponent(match[1]) !== MONITOR_ADDRESS) {
+    socket.destroy();
+    return;
+  }
+  wss.handleUpgrade(req, socket, head, (ws) => {
+    sockets.add(ws);
+    ws.on("close", () => sockets.delete(ws));
+  });
+});
+
+server.listen(PORT, () => {
+  console.log(`TeleICU mock: http://localhost:${PORT}`);
+  console.log(
+    `  monitor socket  ws://localhost:${PORT}/observations/${MONITOR_ADDRESS}`,
+  );
+  console.log(`  scenarios       POST /__mock/scenario/<name>`);
+});
