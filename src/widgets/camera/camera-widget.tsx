@@ -119,7 +119,7 @@ function Camera({
         camera={camera}
         cameras={list}
         onSwitchCamera={(next) => setChosenId(next.id)}
-        encounter={encounter}
+        location={location}
         config={config}
         readOnly={readOnly}
       />
@@ -127,7 +127,7 @@ function Camera({
   );
 }
 
-function CameraSetupNotice({
+export function CameraSetupNotice({
   camera,
   kind,
   gateway,

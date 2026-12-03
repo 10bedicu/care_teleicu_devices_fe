@@ -5,6 +5,8 @@ import type { PluginManifest } from "@/types/care";
 import { bedsideMonitorConfigJsonSchema } from "@/widgets/bedside-monitor/config";
 import { cameraConfigJsonSchema } from "@/widgets/camera/config";
 
+import { lazyDeviceComponent } from "@/devices/lazy";
+
 /**
  * Registered with CARE 3.1+. Workspace widget types are
  * `<plug config slug>.camera` and `<plug config slug>.bedside_monitor`.
@@ -27,12 +29,39 @@ const manifest = {
       requiresActiveEncounter: true,
     },
   },
-  // Device forms and detail cards return in Phase 4. The types stay
-  // registered so CARE keeps offering them when creating a device.
+  // Each device type adds a section to CARE's add/edit device form and a
+  // card to the device page.
   devices: [
-    { type: "gateway", icon: Server },
-    { type: "camera", icon: Cctv },
-    { type: "vitals-observation", icon: Activity },
+    {
+      type: "gateway",
+      icon: Server,
+      configureForm: lazyDeviceComponent(
+        () => import("@/devices/gateway/configure-form"),
+      ),
+      showPageCard: lazyDeviceComponent(
+        () => import("@/devices/gateway/show-card"),
+      ),
+    },
+    {
+      type: "camera",
+      icon: Cctv,
+      configureForm: lazyDeviceComponent(
+        () => import("@/devices/camera/configure-form"),
+      ),
+      showPageCard: lazyDeviceComponent(
+        () => import("@/devices/camera/show-card"),
+      ),
+    },
+    {
+      type: "vitals-observation",
+      icon: Activity,
+      configureForm: lazyDeviceComponent(
+        () => import("@/devices/monitor/configure-form"),
+      ),
+      showPageCard: lazyDeviceComponent(
+        () => import("@/devices/monitor/show-card"),
+      ),
+    },
   ],
 } satisfies PluginManifest;
 

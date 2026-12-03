@@ -1,7 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Component, type ReactNode, Suspense, useState } from "react";
 
-import type { EncounterRead, EncounterWidgetProps } from "@/types/care";
+import type {
+  DeviceDetailRead,
+  EncounterRead,
+  EncounterWidgetProps,
+} from "@/types/care";
 
 import manifest from "@/manifest";
 
@@ -32,6 +36,15 @@ const SCENARIOS = [
   "camera_forbidden",
   "two_cameras",
   "one_camera",
+  "gateway_ok",
+  "gateway_db_down",
+  "gateway_down",
+] as const;
+
+const DEVICE_PAGES = [
+  { id: "gw-1", type: "gateway" },
+  { id: "mon-1", type: "vitals-observation" },
+  { id: "cam-1", type: "camera" },
 ] as const;
 
 type WidgetKey = keyof typeof manifest.encounterWidgets;
@@ -43,6 +56,13 @@ export function Playground() {
     {},
   );
   const [cameraConfig, setCameraConfig] = useState<Record<string, unknown>>({});
+  const [view, setView] = useState<"workspace" | "devices">(() =>
+    location.hash === "#devices" ? "devices" : "workspace",
+  );
+  const switchView = (next: "workspace" | "devices") => {
+    setView(next);
+    history.replaceState(null, "", `#${next}`);
+  };
 
   const mock = useQuery({
     queryKey: ["playground", "mock"],
@@ -73,6 +93,23 @@ export function Playground() {
             </p>
             <h1 className="text-lg font-semibold">Playground</h1>
           </div>
+          <nav className="flex rounded-lg bg-muted p-0.5 text-sm font-medium">
+            {(["workspace", "devices"] as const).map((name) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={view === name}
+                onClick={() => switchView(name)}
+                className={
+                  view === name
+                    ? "rounded-md bg-background px-3 py-1 shadow-sm"
+                    : "rounded-md px-3 py-1 text-soft-foreground"
+                }
+              >
+                {name === "workspace" ? "Workspace" : "Device pages"}
+              </button>
+            ))}
+          </nav>
           <span
             className={
               mock.isSuccess
@@ -125,21 +162,75 @@ export function Playground() {
         </div>
       </header>
 
-      <main className="@container mx-auto max-w-[1400px] p-6">
-        <div className="grid grid-cols-1 items-start gap-3 @4xl:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
-          <div className="min-w-0 space-y-3">
-            <Widget
-              name="bedside_monitor"
-              config={monitorConfig}
-              readOnly={readOnly}
-            />
+      {view === "devices" ? (
+        <main className="mx-auto max-w-[1400px] space-y-10 p-6">
+          {DEVICE_PAGES.map((page) => (
+            <DevicePage key={page.id} {...page} />
+          ))}
+        </main>
+      ) : (
+        <main className="@container mx-auto max-w-[1400px] p-6">
+          {/* No grid-cols-1 base: the plugin's dev stylesheet loads later and
+            would override the wider variant. A bare grid is one column. */}
+          <div className="grid items-start gap-3 @4xl:grid-cols-[minmax(0,4fr)_minmax(0,8fr)]">
+            <div className="min-w-0 space-y-3">
+              <Widget
+                name="bedside_monitor"
+                config={monitorConfig}
+                readOnly={readOnly}
+              />
+            </div>
+            <div className="min-w-0 space-y-3">
+              <Widget name="camera" config={cameraConfig} readOnly={readOnly} />
+            </div>
           </div>
-          <div className="min-w-0 space-y-3">
-            <Widget name="camera" config={cameraConfig} readOnly={readOnly} />
-          </div>
-        </div>
-      </main>
+        </main>
+      )}
     </div>
+  );
+}
+
+/** One device type as CARE shows it: its form section and its page card. */
+function DevicePage({ id, type }: { id: string; type: string }) {
+  const entry = manifest.devices.find((device) => device.type === type);
+  const detail = useQuery({
+    queryKey: ["playground", "device", id],
+    queryFn: async () =>
+      (await (
+        await fetch(`${MOCK()}/api/v1/facility/fac-1/device/${id}/`)
+      ).json()) as DeviceDetailRead,
+  });
+  const [metadata, setMetadata] = useState<Record<string, unknown> | null>(
+    null,
+  );
+  if (!entry || !detail.data) return null;
+  const { configureForm: Form, showPageCard: Card } = entry;
+  const current = metadata ?? detail.data.care_metadata;
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-base font-semibold">
+        {detail.data.user_friendly_name}{" "}
+        <code className="text-xs font-normal text-soft-foreground">{type}</code>
+      </h2>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="space-y-3 rounded-[10px] border border-neutral-200 bg-white p-4">
+          <p className="text-sm font-semibold">Edit device: plugin section</p>
+          <Form facilityId="fac-1" metadata={current} onChange={setMetadata} />
+          <details className="text-xs">
+            <summary className="cursor-pointer text-soft-foreground">
+              Fields CARE would submit
+            </summary>
+            <pre className="mt-2 overflow-x-auto rounded bg-muted p-2">
+              {JSON.stringify(metadata ?? "(unchanged)", null, 2)}
+            </pre>
+          </details>
+        </div>
+        <div className="min-w-0">
+          <Card device={detail.data} facilityId="fac-1" />
+        </div>
+      </div>
+    </section>
   );
 }
 

@@ -31,7 +31,7 @@ import { usePersistentState } from "@/lib/storage";
 import { useNow } from "@/lib/time";
 import { cn } from "@/lib/utils";
 import { useActiveWhenVisible } from "@/lib/visibility";
-import type { EncounterRead } from "@/types/care";
+import type { LocationRef } from "@/types/care";
 import { CameraSwitcher } from "@/widgets/camera/camera-switcher";
 import type { CameraConfig } from "@/widgets/camera/config";
 import { CHIP } from "@/widgets/camera/glass";
@@ -55,7 +55,8 @@ interface CameraTileProps {
   camera: CameraDevice;
   cameras: CameraDevice[];
   onSwitchCamera: (camera: CameraDevice) => void;
-  encounter: EncounterRead;
+  /** The bed whose presets the menu offers; none on an unassigned camera. */
+  location: LocationRef | null | undefined;
   config: CameraConfig;
   readOnly: boolean;
 }
@@ -64,7 +65,7 @@ export function CameraTile({
   camera,
   cameras,
   onSwitchCamera,
-  encounter,
+  location,
   config,
   readOnly,
 }: CameraTileProps) {
@@ -77,7 +78,6 @@ export function CameraTile({
   const [controlsBlocked, setControlsBlocked] = useState(false);
   const [step, setStep] = usePersistentState<Step>("camera-step", 1);
 
-  const location = encounter.current_location;
   const controlsAllowed = !readOnly && config.show_controls && !controlsBlocked;
 
   // ─── Stream ─────────────────────────────────────────────────────────────
@@ -121,7 +121,7 @@ export function CameraTile({
   });
 
   const presets = useQuery({
-    queryKey: cameraKeys.presets(camera.id, location?.id ?? ""),
+    queryKey: cameraKeys.presets(camera.id, location?.id ?? null),
     queryFn: ({ signal }) =>
       cameraApi.presets.list(camera.id, location!.id, signal),
     enabled: !!location,
@@ -200,7 +200,7 @@ export function CameraTile({
 
   const refreshPresets = () =>
     queryClient.invalidateQueries({
-      queryKey: cameraKeys.presets(camera.id, location?.id ?? ""),
+      queryKey: cameraKeys.allPresets(camera.id),
     });
 
   const updatePreset = useMutation({

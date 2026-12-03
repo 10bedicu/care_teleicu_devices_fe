@@ -7,9 +7,9 @@ management screens for each device type.
 Requires **care_fe 3.1 or later** (encounter workspaces, TanStack Router,
 CareUI). Earlier versions are not supported.
 
-> **Rebuild in progress.** This branch is a ground-up rewrite for care_fe 3.1.
-> Both workspace widgets are done. Device forms and detail cards return in
-> Phase 4.
+> **Rebuilt for care_fe 3.1.** All features are in place and checked against
+> the mock gateway; loading inside a live CARE and against real hardware is
+> still to be verified.
 
 ## Workspace widgets
 
@@ -79,6 +79,20 @@ the monitor linked to the encounter, through its TeleICU gateway.
 | ------------------- | ------- | ---------------------------------------------------- |
 | `show_waveforms`    | off     | Adds a collapsible live waveform panel below vitals. |
 | `waveform_channels` | all     | Which of ECG, Pleth and Respiration to draw.         |
+
+## Device setup and pages
+
+Each device type adds a section to CARE's add/edit device form and cards to
+the device page.
+
+| Device  | Form section                                                    | Device page                                                                                                                                                    |
+| ------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gateway | Address, secure connection (HTTPS/WSS), a live connection test  | Health from this browser (server, database, round-trip time with a monitor mode and sparkline) and the cameras and monitors that use it                        |
+| Monitor | Type, gateway, monitor address                                  | Live vitals and waveforms, and whether it's linked to an encounter                                                                                             |
+| Camera  | Gateway, camera address, ONVIF username and password, stream ID | The live feed with full controls, and a preset manager for every bed: go to, set default, update to current view, rename, reorder, delete, and add for any bed |
+
+Forms emit only each type's write-spec fields, with the gateway as an id
+(the read spec expands it to an object).
 
 ## Development
 

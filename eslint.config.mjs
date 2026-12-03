@@ -89,7 +89,8 @@ export default tseslint.config(
   },
   {
     // Vendored CareUI primitives: kept byte-for-byte with care_fe.
-    files: ["src/components/ui/**"],
+    files: ["src/components/ui/**", "src/hooks/use-auto-space.ts"],
+    linterOptions: { reportUnusedDisableDirectives: false },
     rules: {
       "i18next/no-literal-string": "off",
       "react-hooks/exhaustive-deps": "off",

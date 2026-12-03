@@ -58,10 +58,39 @@ export interface EncounterWidgetDefinition {
   requiresActiveEncounter?: boolean;
 }
 
+/** CARE's `DeviceDetail`, the parts the device page cards use. */
+export interface DeviceDetailRead {
+  id: string;
+  registered_name: string;
+  user_friendly_name?: string;
+  care_type?: string;
+  care_metadata: Record<string, unknown>;
+  current_location?: LocationRef | null;
+  current_encounter?: { id: string } | null;
+}
+
+/** Props of a device type's form section on CARE's add/edit device page. */
+export interface DeviceConfigureFormProps {
+  facilityId: string;
+  /** The device's `care_metadata` when editing (as read), or what the form
+   *  last emitted. */
+  metadata: Record<string, unknown>;
+  /** Replaces the metadata CARE submits; its keys become request fields. */
+  onChange: (metadata: Record<string, unknown>) => void;
+}
+
+/** Props of a device type's card on CARE's device page. */
+export interface DeviceShowCardProps {
+  device: DeviceDetailRead;
+  facilityId: string;
+}
+
 export interface DeviceManifest {
   /** The device's `care_type`. */
   type: string;
   icon?: ComponentType<{ className?: string }>;
+  configureForm?: ComponentType<DeviceConfigureFormProps>;
+  showPageCard?: ComponentType<DeviceShowCardProps>;
 }
 
 export interface PluginManifest {

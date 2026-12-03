@@ -25,7 +25,8 @@
  *                                 no_gateway | gateway |
  *                                 camera_ok | camera_forbidden |
  *                                 camera_offline | camera_drop |
- *                                 one_camera | two_cameras
+ *                                 one_camera | two_cameras |
+ *                                 gateway_ok | gateway_db_down | gateway_down
  */
 import http from "node:http";
 import { type WebSocket, WebSocketServer } from "ws";
@@ -73,9 +74,18 @@ const state = {
   monitorHasGateway: true,
   camera: "ok" as "ok" | "forbidden" | "offline",
   twoCameras: false,
+  gateway: "ok" as "ok" | "db_down" | "down",
 };
 
 const LOCATION = { id: LOCATION_ID, name: "ICU-04" };
+const LOCATIONS = [
+  LOCATION,
+  { id: "loc-icu-03", name: "ICU-03" },
+  { id: "loc-icu-05", name: "ICU-05" },
+  { id: "loc-icu-06", name: "ICU-06" },
+  { id: "loc-hdu-01", name: "HDU-01" },
+  { id: "loc-icu-nurse", name: "ICU nursing station" },
+];
 seedPresets(LOCATION);
 
 // ─── Devices ────────────────────────────────────────────────────────────────
@@ -465,17 +475,25 @@ async function handleCamera(
         ptz: body.ptz as PTZ,
         sort_index: camera.presets.length,
         is_default: false,
-        location: LOCATION,
+        location: LOCATIONS.find((l) => l.id === body.location) ?? LOCATION,
       };
       camera.presets.push(preset);
       return send(res, 200, preset);
     }
     const preset = camera.presets.find((p) => p.id === presetId);
     if (!preset) return send(res, 404, { detail: "Not found" });
+    if (req.method === "DELETE") {
+      camera.presets = camera.presets.filter((p) => p.id !== preset.id);
+      res.writeHead(204).end();
+      return;
+    }
     if (req.method === "PUT") {
       const body = await readJson(req);
       if (typeof body.name === "string") preset.name = body.name;
       if (body.ptz) preset.ptz = body.ptz as PTZ;
+      if (typeof body.sort_index === "number") {
+        preset.sort_index = body.sort_index;
+      }
       return send(res, 200, preset);
     }
     if (req.method === "POST" && extra === "set_default") {
@@ -490,7 +508,10 @@ async function handleCamera(
 const server = http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET, POST, PUT, DELETE, OPTIONS",
+  );
   if (req.method === "OPTIONS") return void res.writeHead(204).end();
 
   const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
@@ -513,6 +534,43 @@ const server = http.createServer((req, res) => {
           d.current_location === query.get("current_location")),
     );
     return send(res, 200, listResponse(results.map(publicDevice)));
+  }
+
+  // The mock is also the gateway: /health/status
+  if (req.method === "GET" && url.pathname === "/health/status") {
+    if (state.gateway === "down") return send(res, 503, { detail: "down" });
+    return send(res, 200, { server: true, database: state.gateway === "ok" });
+  }
+
+  // /api/v1/facility/:facility/location/?name=
+  if (
+    req.method === "GET" &&
+    parts[2] === "facility" &&
+    parts[4] === "location"
+  ) {
+    const name = (query.get("name") ?? "").toLowerCase();
+    const results = LOCATIONS.filter((l) =>
+      l.name.toLowerCase().includes(name),
+    );
+    return send(res, 200, listResponse(results));
+  }
+
+  // /api/v1/facility/:facility/device/:id/ (detail, as CARE's DeviceDetail)
+  if (
+    req.method === "GET" &&
+    parts.length === 6 &&
+    parts[2] === "facility" &&
+    parts[4] === "device"
+  ) {
+    const device = devices().find((d) => d.id === parts[5]);
+    if (!device) return send(res, 404, { detail: "Not found" });
+    return send(res, 200, {
+      ...device,
+      current_location: device.current_location ? LOCATION : null,
+      current_encounter: device.current_encounter
+        ? { id: device.current_encounter }
+        : null,
+    });
   }
 
   // /api/v1/facility/:facility/device/:id/associate_encounter/
@@ -553,6 +611,8 @@ const server = http.createServer((req, res) => {
         if (name === "camera_drop") dropViewers();
         else state.camera = name.slice("camera_".length) as typeof state.camera;
         if (state.camera === "offline") dropViewers();
+      } else if (name.startsWith("gateway_")) {
+        state.gateway = name.slice("gateway_".length) as typeof state.gateway;
       } else if (name === "one_camera" || name === "two_cameras") {
         state.twoCameras = name === "two_cameras";
       } else {
