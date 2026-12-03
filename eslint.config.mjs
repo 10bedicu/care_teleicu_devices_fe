@@ -54,7 +54,8 @@ export default tseslint.config(
     },
   },
   {
-    files: ["**/*.tsx"],
+    // Hooks live in .ts files too, so check both.
+    files: ["**/*.{ts,tsx}"],
     plugins: { react, "react-hooks": reactHooks, i18next },
     rules: {
       ...react.configs.recommended.rules,

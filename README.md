@@ -8,8 +8,8 @@ Requires **care_fe 3.1 or later** (encounter workspaces, TanStack Router,
 CareUI). Earlier versions are not supported.
 
 > **Rebuild in progress.** This branch is a ground-up rewrite for care_fe 3.1.
-> The bedside monitor (live vitals and waveforms) is done; the camera feed
-> (Phase 3) is next. Device forms and detail cards return in Phase 4.
+> Both workspace widgets are done. Device forms and detail cards return in
+> Phase 4.
 
 ## Workspace widgets
 
@@ -20,7 +20,29 @@ hide on closed encounters.
 ### Bed camera (`camera`)
 
 The live feed of the camera that has a saved position preset for the
-patient's bed.
+patient's bed, in a full-bleed tile.
+
+- Always visible: a LIVE / CONNECTING / RECONNECTING / OFFLINE chip, the bed
+  and camera (a switcher when several cameras cover the bed), how long the
+  feed has been up with a connection-quality indicator, the current preset,
+  and the camera ID, resolution and bed. The viewer's username is
+  watermarked over the picture.
+- On hover or keyboard focus: a pan/tilt pad, zoom, movement step, the
+  preset menu (jump to a preset, update the current one to this view, save
+  the view as a new preset; "moved" shows when the camera is off its
+  preset), reconnect, a shortcut list and full screen. With the feed
+  focused: arrows, + and −, 1–9 for presets, 0, S, F and R.
+- The player speaks the gateway's MSE-over-WebSocket protocol (Safari's
+  ManagedMediaSource included), falls back to HLS where MSE is missing,
+  keeps playback within 1.5 s of live, and reconnects with backoff and a
+  fresh stream token after drops or stalls, keeping the last frame on
+  screen, dimmed and timestamped, meanwhile.
+- Separate states for a camera the gateway can't reach, a viewer without
+  access to the feed (403), a browser that can't play it, and setup
+  problems (no gateway, no stream ID, a plain-http gateway on an HTTPS
+  page).
+- Read-only viewers, and anyone the backend refuses camera control (403),
+  get the picture without movement controls.
 
 | Setting                  | Default    | What it does                                                               |
 | ------------------------ | ---------- | -------------------------------------------------------------------------- |

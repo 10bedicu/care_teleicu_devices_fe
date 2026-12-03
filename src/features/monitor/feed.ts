@@ -3,6 +3,7 @@ import type {
   ObservationMessage,
 } from "@/features/monitor/protocol";
 import { type Vitals, applyMessage } from "@/features/monitor/vitals";
+import { backoffDelay } from "@/lib/backoff";
 
 /**
  * - `connecting`: no data yet on this connection attempt (first load).
@@ -27,7 +28,6 @@ export interface FeedSnapshot {
 
 /** The gateway relays about once a second; 10 s of silence is a lost signal. */
 export const STALE_AFTER_MS = 10_000;
-const MAX_BACKOFF_MS = 15_000;
 /** Keeps the socket through a quick remount (StrictMode, config change). */
 const RELEASE_GRACE_MS = 5_000;
 
@@ -45,10 +45,7 @@ export interface FeedOptions {
   random?: () => number;
 }
 
-export function backoffDelay(attempt: number, random = Math.random) {
-  const base = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** attempt);
-  return Math.round(base * (0.8 + random() * 0.4));
-}
+export { backoffDelay };
 
 const INITIAL: FeedSnapshot = {
   status: "connecting",

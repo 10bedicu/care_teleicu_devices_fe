@@ -5,7 +5,7 @@ import {
   createRouter,
 } from "@tanstack/react-router";
 import i18n from "i18next";
-import { StrictMode } from "react";
+import { StrictMode, createContext } from "react";
 import { createRoot } from "react-dom/client";
 import { initReactI18next } from "react-i18next";
 import { Toaster } from "sonner";
@@ -25,6 +25,13 @@ await i18n.use(initReactI18next).init({
   interpolation: { escapeValue: false },
 });
 
+// CARE exposes its auth context on window; plugins read the user from it.
+const AuthUserContext = createContext<{
+  user?: { username?: string } | null;
+} | null>(null);
+window.AuthUserContext = AuthUserContext;
+const auth = { user: { username: "dr.meera" } };
+
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
 });
@@ -35,9 +42,11 @@ const router = createRouter({
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Toaster richColors position="bottom-right" />
-    </QueryClientProvider>
+    <AuthUserContext.Provider value={auth}>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <Toaster richColors position="bottom-right" />
+      </QueryClientProvider>
+    </AuthUserContext.Provider>
   </StrictMode>,
 );

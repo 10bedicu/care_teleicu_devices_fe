@@ -9,14 +9,23 @@
  *   GET  /api/v1/facility/:facility/device/?care_type&current_encounter&current_location
  *   POST /api/v1/facility/:facility/device/:id/associate_encounter/
  *   GET  /api/camera_device/preset_encounter_cameras/:encounter/
- * WebSocket (gateway shape, see src/features/monitor/protocol.ts):
- *   /observations/:monitorAddress
+ *   GET  /api/camera_device/actions/:camera/(stream_token|get_status)/
+ *   POST /api/camera_device/actions/:camera/(relative_move|absolute_move)/
+ *   GET|POST /api/camera_device/:camera/position_presets/
+ *   PUT  /api/camera_device/:camera/position_presets/:preset/
+ *   POST /api/camera_device/:camera/position_presets/:preset/set_default/
+ * WebSocket (gateway shapes):
+ *   /observations/:monitorAddress        vitals, src/features/monitor/protocol.ts
+ *   /stream/:streamId/channel/0/mse      fMP4 video, scripts/mock-camera.ts
  * Control:
  *   GET  /__mock/state
  *   POST /__mock/scenario/:name   normal | tachycardia | desaturation |
  *                                 leads_off | silent | monitor_offline |
  *                                 disconnect | unlink | link |
- *                                 no_gateway | gateway
+ *                                 no_gateway | gateway |
+ *                                 camera_ok | camera_forbidden |
+ *                                 camera_offline | camera_drop |
+ *                                 one_camera | two_cameras
  */
 import http from "node:http";
 import { type WebSocket, WebSocketServer } from "ws";
@@ -26,6 +35,17 @@ import type {
   Observation,
   ObservationMessage,
 } from "../src/features/monitor/protocol";
+import {
+  type PTZ,
+  absoluteMove,
+  addViewer,
+  camera,
+  status as cameraStatus,
+  dropViewers,
+  relativeMove,
+  seedPresets,
+  viewerCount,
+} from "./mock-camera";
 
 // portless provides PORT, HOST and the public https URL.
 const PORT = Number(process.env.PORT ?? 10121);
@@ -51,7 +71,12 @@ const state = {
   scenario: "normal" as Scenario,
   monitorLinked: true,
   monitorHasGateway: true,
+  camera: "ok" as "ok" | "forbidden" | "offline",
+  twoCameras: false,
 };
+
+const LOCATION = { id: LOCATION_ID, name: "ICU-04" };
+seedPresets(LOCATION);
 
 // ─── Devices ────────────────────────────────────────────────────────────────
 
@@ -107,6 +132,26 @@ function devices() {
       current_location: LOCATION_ID,
       current_encounter: null,
     },
+    ...(state.twoCameras
+      ? [
+          {
+            id: "cam-2",
+            registered_name: "CAM-ICU-CEIL",
+            user_friendly_name: "Ceiling camera",
+            status: "active",
+            availability_status: "available",
+            care_type: "camera",
+            care_metadata: {
+              type: "ONVIF",
+              endpoint_address: "192.168.1.65",
+              stream_id: "cam-icu-ceil",
+              gateway,
+            },
+            current_location: LOCATION_ID,
+            current_encounter: null,
+          },
+        ]
+      : []),
   ];
 }
 
@@ -355,10 +400,97 @@ function send(res: http.ServerResponse, status: number, body: unknown) {
   res.end(JSON.stringify(body));
 }
 
+function readJson(req: http.IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve) => {
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      try {
+        resolve(JSON.parse(body || "{}"));
+      } catch {
+        resolve({});
+      }
+    });
+  });
+}
+
+const isCamera = (id: string) =>
+  devices().some((d) => d.id === id && d.care_type === "camera");
+
+async function handleCamera(
+  req: http.IncomingMessage,
+  res: http.ServerResponse,
+  parts: string[],
+  query: URLSearchParams,
+) {
+  // /api/camera_device/actions/:camera/:action/
+  if (parts[2] === "actions") {
+    const [, , , cameraId, action] = parts;
+    if (!isCamera(cameraId)) return send(res, 404, { detail: "Not found" });
+    if (state.camera === "forbidden") {
+      return send(res, 403, {
+        detail: "You do not have permission to view video stream",
+      });
+    }
+    if (state.camera === "offline") {
+      return send(res, 502, { detail: "Camera did not respond" });
+    }
+    if (action === "stream_token")
+      return send(res, 200, { token: "mock-token" });
+    if (action === "get_status") return send(res, 200, cameraStatus());
+    if (action === "relative_move" || action === "absolute_move") {
+      const body = (await readJson(req)) as unknown as PTZ;
+      (action === "relative_move" ? relativeMove : absoluteMove)(body);
+      return send(res, 200, {});
+    }
+    return send(res, 404, { detail: "Not found" });
+  }
+
+  // /api/camera_device/:camera/position_presets/[:preset/[set_default/]]
+  if (parts[3] === "position_presets") {
+    const [, , cameraId, , presetId, extra] = parts;
+    if (!isCamera(cameraId)) return send(res, 404, { detail: "Not found" });
+    if (req.method === "GET" && !presetId) {
+      const location = query.get("location");
+      const results = camera.presets
+        .filter((p) => !location || p.location.id === location)
+        .sort((a, b) => a.sort_index - b.sort_index);
+      return send(res, 200, listResponse(results));
+    }
+    if (req.method === "POST" && !presetId) {
+      const body = await readJson(req);
+      const preset = {
+        id: crypto.randomUUID(),
+        name: String(body.name ?? "Preset"),
+        ptz: body.ptz as PTZ,
+        sort_index: camera.presets.length,
+        is_default: false,
+        location: LOCATION,
+      };
+      camera.presets.push(preset);
+      return send(res, 200, preset);
+    }
+    const preset = camera.presets.find((p) => p.id === presetId);
+    if (!preset) return send(res, 404, { detail: "Not found" });
+    if (req.method === "PUT") {
+      const body = await readJson(req);
+      if (typeof body.name === "string") preset.name = body.name;
+      if (body.ptz) preset.ptz = body.ptz as PTZ;
+      return send(res, 200, preset);
+    }
+    if (req.method === "POST" && extra === "set_default") {
+      for (const p of camera.presets) p.is_default = p.id === preset.id;
+      return send(res, 200, preset);
+    }
+  }
+
+  return send(res, 404, { detail: "Not found" });
+}
+
 const server = http.createServer((req, res) => {
   res.setHeader("Access-Control-Allow-Origin", req.headers.origin ?? "*");
   res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
-  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS");
   if (req.method === "OPTIONS") return void res.writeHead(204).end();
 
   const url = new URL(req.url ?? "/", `http://${req.headers.host}`);
@@ -385,10 +517,7 @@ const server = http.createServer((req, res) => {
 
   // /api/v1/facility/:facility/device/:id/associate_encounter/
   if (req.method === "POST" && parts[6] === "associate_encounter") {
-    let body = "";
-    req.on("data", (chunk) => (body += chunk));
-    req.on("end", () => {
-      const { encounter } = JSON.parse(body || "{}");
+    void readJson(req).then(({ encounter }) => {
       if (parts[5] === "mon-1")
         state.monitorLinked = encounter === ENCOUNTER_ID;
       const device = devices().find((d) => d.id === parts[5]);
@@ -406,6 +535,11 @@ const server = http.createServer((req, res) => {
     return send(res, 200, listResponse(cameras.map(publicDevice)));
   }
 
+  if (parts[0] === "api" && parts[1] === "camera_device") {
+    void handleCamera(req, res, parts, query);
+    return;
+  }
+
   if (parts[0] === "__mock") {
     if (req.method === "POST" && parts[1] === "scenario") {
       const name = parts[2];
@@ -415,11 +549,22 @@ const server = http.createServer((req, res) => {
         state.monitorLinked = name === "link";
       } else if (name === "no_gateway" || name === "gateway") {
         state.monitorHasGateway = name === "gateway";
+      } else if (name.startsWith("camera_")) {
+        if (name === "camera_drop") dropViewers();
+        else state.camera = name.slice("camera_".length) as typeof state.camera;
+        if (state.camera === "offline") dropViewers();
+      } else if (name === "one_camera" || name === "two_cameras") {
+        state.twoCameras = name === "two_cameras";
       } else {
         state.scenario = name as Scenario;
       }
     }
-    return send(res, 200, { ...state, clients: sockets.size });
+    return send(res, 200, {
+      ...state,
+      clients: sockets.size,
+      viewers: viewerCount(),
+      position: camera.position,
+    });
   }
 
   send(res, 404, { detail: "Not found" });
@@ -428,15 +573,24 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ noServer: true });
 
 server.on("upgrade", (req, socket, head) => {
-  const match = req.url?.match(/^\/observations\/([^/?]+)/);
-  if (!match || decodeURIComponent(match[1]) !== MONITOR_ADDRESS) {
-    socket.destroy();
+  const path = req.url ?? "";
+  const monitor = path.match(/^\/observations\/([^/?]+)/);
+  if (monitor && decodeURIComponent(monitor[1]) === MONITOR_ADDRESS) {
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      sockets.add(ws);
+      ws.on("close", () => sockets.delete(ws));
+    });
     return;
   }
-  wss.handleUpgrade(req, socket, head, (ws) => {
-    sockets.add(ws);
-    ws.on("close", () => sockets.delete(ws));
-  });
+  if (/^\/stream\/[^/]+\/channel\/0\/mse/.test(path)) {
+    if (state.camera !== "ok") {
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => addViewer(ws));
+    return;
+  }
+  socket.destroy();
 });
 
 server.listen(PORT, HOST, () => {
@@ -444,6 +598,9 @@ server.listen(PORT, HOST, () => {
   console.log(`TeleICU mock: ${PUBLIC_URL.origin}`);
   console.log(
     `  monitor socket  ${ws}//${PUBLIC_URL.host}/observations/${MONITOR_ADDRESS}`,
+  );
+  console.log(
+    `  camera stream   ${ws}//${PUBLIC_URL.host}/stream/<id>/channel/0/mse`,
   );
   console.log(`  scenarios       POST /__mock/scenario/<name>`);
 });

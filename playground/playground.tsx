@@ -26,6 +26,12 @@ const SCENARIOS = [
   "link",
   "no_gateway",
   "gateway",
+  "camera_ok",
+  "camera_drop",
+  "camera_offline",
+  "camera_forbidden",
+  "two_cameras",
+  "one_camera",
 ] as const;
 
 type WidgetKey = keyof typeof manifest.encounterWidgets;
