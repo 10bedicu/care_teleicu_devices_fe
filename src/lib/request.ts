@@ -1,227 +1,84 @@
-import { sleep } from "@/lib/utils";
+import { accessToken, careApiUrl } from "@/lib/runtime";
 
-type QueryParamValue =
-  | string
-  | number
-  | boolean
-  | null
-  | undefined
-  | Array<string | number | boolean | null | undefined>;
+type QueryValue = string | number | boolean | null | undefined;
+export type QueryParams = Record<string, QueryValue | QueryValue[]>;
 
-type QueryParams = Record<string, QueryParamValue>;
-
-export enum HttpMethod {
-  GET = "GET",
-  POST = "POST",
-  PUT = "PUT",
-  PATCH = "PATCH",
-  DELETE = "DELETE",
+export interface Paginated<T> {
+  count: number;
+  results: T[];
 }
-
-interface ApiRoute<TRequest, TResponse> {
-  baseUrl?: string;
-  method?: HttpMethod;
-  path: string;
-  TRequest?: TRequest;
-  TResponse: TResponse;
-}
-
-export const apiRoutes = <
-  const T extends Record<string, ApiRoute<unknown, unknown>>,
->(
-  routes: T,
-): T => {
-  return routes;
-};
-
-type ExtractRouteParams<T extends string> =
-  T extends `${infer _Start}{${infer Param}}${infer Rest}`
-    ? Param | ExtractRouteParams<Rest>
-    : never;
-
-type PathParams<T extends string> = {
-  [_ in ExtractRouteParams<T>]: string;
-};
-
-interface ApiCallOptions<Route extends ApiRoute<unknown, unknown>> {
-  pathParams?: PathParams<Route["path"]>;
-  queryParams?: QueryParams;
-  body?: Route["TRequest"];
-  silent?: boolean | ((response: Response) => boolean);
-  signal?: AbortSignal;
-  headers?: HeadersInit;
-  baseUrl?: string;
-}
-
-type HttpErrorCause = Record<string, unknown> | undefined;
 
 export class HttpError extends Error {
-  status: number;
-  silent: boolean;
-  cause?: HttpErrorCause;
+  readonly status: number;
+  readonly body: unknown;
 
-  constructor({
-    message,
-    status,
-    silent,
-    cause,
-  }: {
-    message: string;
-    status: number;
-    silent: boolean;
-    cause?: Record<string, unknown>;
-  }) {
-    super(message);
+  constructor(status: number, body: unknown) {
+    super(`Request failed with status ${status}`);
+    this.name = "HttpError";
     this.status = status;
-    this.silent = silent;
-    this.cause = cause;
+    this.body = body;
   }
-}
-export interface PaginatedResponse<TItem> {
-  count: number;
-  results: TItem[];
 }
 
-const getUrl = (
-  path: string,
-  query?: QueryParams,
-  pathParams?: Record<string, string | number>,
-  baseUrl?: string,
-) => {
-  if (pathParams) {
-    path = Object.entries(pathParams).reduce(
-      (acc, [key, value]) => acc.replace(`{${key}}`, `${value}`),
-      path,
-    );
-  }
-  const url = new URL(path, baseUrl || window.CARE_API_URL);
-  if (query) {
-    url.search = getQueryParams(query);
+interface RequestOptions {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  query?: QueryParams;
+  body?: unknown;
+  signal?: AbortSignal;
+}
+
+/** Builds `/a/{b}/c` style paths with each segment URI-encoded. */
+export function path(
+  strings: TemplateStringsArray,
+  ...params: (string | number)[]
+): string {
+  return strings.reduce(
+    (acc, part, i) =>
+      acc + part + (i < params.length ? encodeURIComponent(params[i]) : ""),
+    "",
+  );
+}
+
+export function buildUrl(pathname: string, query?: QueryParams): string {
+  const url = new URL(pathname, careApiUrl());
+  for (const [key, value] of Object.entries(query ?? {})) {
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (item !== undefined && item !== null) {
+        url.searchParams.append(key, String(item));
+      }
+    }
   }
   return url.toString();
-};
-
-const getQueryParams = (query: QueryParams) => {
-  const qParams = new URLSearchParams();
-
-  Object.entries(query).forEach(([key, value]) => {
-    if (value == undefined) return;
-
-    if (Array.isArray(value)) {
-      value.forEach((v) => qParams.append(key, `${v}`));
-      return;
-    }
-
-    qParams.set(key, `${value}`);
-  });
-
-  return qParams.toString();
-};
-
-export function getHeaders(additionalHeaders?: HeadersInit) {
-  const headers = new Headers(additionalHeaders);
-  const careAccessToken = localStorage.getItem("care_access_token")!;
-
-  headers.set("Content-Type", "application/json");
-  headers.set("Accept", "application/json");
-  headers.set("Authorization", `Bearer ${careAccessToken}`);
-
-  return headers;
 }
 
-export async function getResponseBody<TData>(res: Response): Promise<TData> {
-  if (!(res.headers.get("content-length") !== "0")) {
-    return null as TData;
-  }
-
-  const isJson = res.headers.get("content-type")?.includes("application/json");
-
-  if (!isJson) {
-    return (await res.text()) as TData;
-  }
-
+async function readBody(response: Response): Promise<unknown> {
+  if (response.status === 204) return null;
+  const text = await response.text();
+  if (!text) return null;
   try {
-    return await res.json();
+    return JSON.parse(text);
   } catch {
-    return (await res.text()) as TData;
+    return text;
   }
 }
 
-async function request<Route extends ApiRoute<unknown, unknown>>(
-  { path, method }: Route,
-  options?: ApiCallOptions<Route>,
-): Promise<Route["TResponse"]> {
-  const url = getUrl(
-    path,
-    options?.queryParams,
-    options?.pathParams,
-    options?.baseUrl,
-  );
+/** Calls the CARE API as the signed-in user. */
+export async function request<T>(
+  pathname: string,
+  { method = "GET", query, body, signal }: RequestOptions = {},
+): Promise<T> {
+  const headers = new Headers({ Accept: "application/json" });
+  const token = accessToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  if (body !== undefined) headers.set("Content-Type", "application/json");
 
-  const fetchOptions: RequestInit = {
+  const response = await fetch(buildUrl(pathname, query), {
     method,
-    headers: getHeaders(options?.headers),
-    signal: options?.signal,
-  };
-
-  if (options?.body) {
-    fetchOptions.body = JSON.stringify(options.body);
-  }
-
-  let res: Response;
-
-  try {
-    res = await fetch(url, fetchOptions);
-  } catch {
-    throw new Error("Network Error");
-  }
-
-  const data = await getResponseBody<Route["TResponse"]>(res);
-
-  if (!res.ok) {
-    const isSilent =
-      typeof options?.silent === "function"
-        ? options.silent(res)
-        : (options?.silent ?? false);
-
-    throw new HttpError({
-      message: "Request Failed",
-      status: res.status,
-      silent: isSilent,
-      cause: data as unknown as Record<string, unknown>,
-    });
-  }
-
-  return data;
+    headers,
+    signal,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await readBody(response);
+  if (!response.ok) throw new HttpError(response.status, data);
+  return data as T;
 }
-
-const query = <Route extends ApiRoute<unknown, unknown>>(
-  route: Route,
-  options?: ApiCallOptions<Route>,
-) => {
-  return ({ signal }: { signal: AbortSignal }) => {
-    return request(route, { ...options, signal });
-  };
-};
-
-const debouncedQuery = <Route extends ApiRoute<unknown, unknown>>(
-  route: Route,
-  options?: ApiCallOptions<Route> & { debounceInterval?: number },
-) => {
-  return async ({ signal }: { signal: AbortSignal }) => {
-    await sleep(options?.debounceInterval ?? 500);
-    return query(route, { ...options })({ signal });
-  };
-};
-query.debounced = debouncedQuery;
-
-const mutate = <Route extends ApiRoute<unknown, unknown>>(
-  route: Route,
-  options?: ApiCallOptions<Route>,
-) => {
-  return (variables: Route["TRequest"]) => {
-    return request(route, { ...options, body: variables });
-  };
-};
-
-export { request, query, mutate };

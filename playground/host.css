@@ -1,0 +1,26 @@
+/*
+ * Stands in for CARE's stylesheet so the playground looks like the host:
+ * Tailwind with preflight, Figtree and Geist Mono, and the CareUI theme
+ * (careui.css, copied verbatim from care_fe/src/style/careui.css).
+ */
+@import "tailwindcss";
+@import "@fontsource-variable/figtree";
+@import "@fontsource-variable/geist-mono";
+@import "./careui.css";
+
+@source "../src";
+@source "./";
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--border);
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+}
