@@ -39,6 +39,8 @@ const SCENARIOS = [
   "one_camera",
   "two_monitors",
   "one_monitor",
+  "messy_waves",
+  "clean_waves",
   "gateway_ok",
   "gateway_db_down",
   "gateway_down",
@@ -215,8 +217,10 @@ function DevicePage({ id, type }: { id: string; type: string }) {
         {detail.data.user_friendly_name}{" "}
         <code className="text-xs font-normal text-soft-foreground">{type}</code>
       </h2>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        <div className="space-y-3 rounded-[10px] border border-neutral-200 bg-white p-4">
+      {/* As in CARE: the edit form is its own page; on the device page the
+          plugin's cards span the content width. */}
+      <div className="space-y-6">
+        <div className="max-w-3xl space-y-3 rounded-[10px] border border-neutral-200 bg-white p-4">
           <p className="text-sm font-semibold">Edit device: plugin section</p>
           <Form facilityId="fac-1" metadata={current} onChange={setMetadata} />
           <details className="text-xs">

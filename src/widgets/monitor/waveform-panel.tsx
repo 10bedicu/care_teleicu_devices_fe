@@ -6,11 +6,10 @@ import type { Vitals } from "@/features/monitor/vitals";
 import {
   PREFERRED_ECG_LEADS,
   type WaveChannel,
+  mergeChunks,
   toChunk,
 } from "@/features/monitor/waveform/channel";
 import {
-  type LaneSpec,
-  MM_PER_SECOND_25,
   type WaitingMap,
   WaveformRenderer,
 } from "@/features/monitor/waveform/renderer";
@@ -25,13 +24,6 @@ const COLOR_CLASS: Record<WaveChannel, string> = {
   ecg: "text-emerald-400",
   pleth: "text-cyan-400",
   resp: "text-amber-400",
-};
-
-/** Respiration is swept at half speed so a breath fits on screen. */
-const SPEED: Record<WaveChannel, number> = {
-  ecg: MM_PER_SECOND_25,
-  pleth: MM_PER_SECOND_25,
-  resp: MM_PER_SECOND_25 / 2,
 };
 
 const LANE_HEIGHT_PX = 76;
@@ -144,16 +136,12 @@ export function WaveformPanel({
     const renderer = rendererRef.current;
     const container = containerRef.current;
     if (!renderer || !container) return;
-    const lanes: LaneSpec[] = channels.map((channel) => ({
-      channel,
-      pxPerSecond: SPEED[channel],
-    }));
     const colors: Partial<Record<WaveChannel, string>> = {};
     for (const channel of channels) {
       const swatch = swatchRefs.current[channel];
       if (swatch) colors[channel] = getComputedStyle(swatch).color;
     }
-    renderer.setLanes(lanes, colors);
+    renderer.setLanes(channels, colors);
     const { width, height } = container.getBoundingClientRect();
     renderer.resize(width, height, window.devicePixelRatio || 1);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- channelKey stands for channels
@@ -196,14 +184,17 @@ export function WaveformPanel({
     };
   }, []);
 
-  // Feed waveform chunks into the renderer, keeping to one ECG lead.
+  // Feed waveform chunks into the renderer, keeping to one ECG lead. A
+  // message's chunks of one wave are joined first: some gateways send
+  // several seconds per message, a second per observation.
   useEffect(() => {
     return getFeed(url).onWaveforms((batch) => {
       const renderer = rendererRef.current;
       if (!renderer) return;
-      for (const observation of batch) {
-        const chunk = toChunk(observation);
-        if (!chunk) continue;
+      const chunks = mergeChunks(
+        batch.map(toChunk).filter((chunk) => chunk !== null),
+      );
+      for (const chunk of chunks) {
         if (chunk.channel === "ecg") {
           const current = leadRef.current;
           const better =
@@ -301,7 +292,6 @@ export function WaveformPanel({
       </div>
       <div className="flex items-center justify-between gap-2 bg-[#0a0f14] px-2.5 py-1.5 text-[11px] text-neutral-400">
         <span>{t("sweep_speed")}</span>
-        {channels.includes("resp") && <span>{t("sweep_speed_resp")}</span>}
       </div>
     </div>
   );

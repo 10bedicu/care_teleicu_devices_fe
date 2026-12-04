@@ -89,3 +89,28 @@ export function toChunk(observation: Observation): WaveChunk | null {
     samples,
   };
 }
+
+/**
+ * Joins a message's consecutive chunks of the same wave into one. Gateways
+ * may batch several seconds per message, one observation per second; they
+ * all arrive together, and played as separate chunks each would be timed to
+ * end at that same arrival, overwriting the one before.
+ */
+export function mergeChunks(chunks: WaveChunk[]): WaveChunk[] {
+  const merged: WaveChunk[] = [];
+  const byWave = new Map<string, WaveChunk>();
+  for (const chunk of chunks) {
+    const key = `${chunk.wave}@${chunk.rate}`;
+    const open = byWave.get(key);
+    if (open) {
+      open.samples = [...open.samples, ...chunk.samples];
+      open.low = chunk.low ?? open.low;
+      open.high = chunk.high ?? open.high;
+      continue;
+    }
+    const copy = { ...chunk, samples: [...chunk.samples] };
+    byWave.set(key, copy);
+    merged.push(copy);
+  }
+  return merged;
+}

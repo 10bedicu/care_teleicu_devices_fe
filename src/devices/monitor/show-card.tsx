@@ -6,12 +6,9 @@ import { monitorEndpoint } from "@/features/monitor/endpoint";
 import { useMonitorFeed } from "@/features/monitor/use-monitor-feed";
 import { useTranslation } from "@/lib/i18n";
 import type { DeviceShowCardProps } from "@/types/care";
-import {
-  FeedNotice,
-  FeedStatusBadge,
-} from "@/widgets/monitor/feed-status";
-import { SetupNotice } from "@/widgets/monitor/setup-notice";
 import { VitalsGrid } from "@/widgets/bedside-monitor/vitals-grid";
+import { FeedNotice, FeedStatusBadge } from "@/widgets/monitor/feed-status";
+import { SetupNotice } from "@/widgets/monitor/setup-notice";
 import { WaveformSection } from "@/widgets/monitor/waveform-panel";
 
 import { Skeleton } from "@/components/ui/skeleton";

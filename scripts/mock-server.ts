@@ -29,6 +29,9 @@
  *                                 plugin missing: /api/camera_device 404s) |
  *                                 one_camera | two_cameras |
  *                                 one_monitor | two_monitors |
+ *                                 messy_waves | clean_waves (waveform
+ *                                 chunks split, jittered and mis-rated,
+ *                                 the way real gateways deliver them) |
  *                                 gateway_ok | gateway_db_down | gateway_down
  */
 import http from "node:http";
@@ -50,6 +53,7 @@ import {
   seedPresets,
   viewerCount,
 } from "./mock-camera";
+import { listLocations, locationJson } from "./mock-locations";
 
 // portless provides PORT, HOST and the public https URL.
 const PORT = Number(process.env.PORT ?? 10121);
@@ -80,19 +84,18 @@ const state = {
   camera: "ok" as "ok" | "forbidden" | "offline" | "no_backend",
   twoCameras: false,
   twoMonitors: false,
+  messyWaves: false,
   gateway: "ok" as "ok" | "db_down" | "down",
 };
 
-const LOCATION = { id: LOCATION_ID, name: "ICU-04" };
-const LOCATIONS = [
-  LOCATION,
-  { id: "loc-icu-03", name: "ICU-03" },
-  { id: "loc-icu-05", name: "ICU-05" },
-  { id: "loc-icu-06", name: "ICU-06" },
-  { id: "loc-hdu-01", name: "HDU-01" },
-  { id: "loc-icu-nurse", name: "ICU nursing station" },
-];
-seedPresets(LOCATION);
+/** The patient's bed, as CARE returns it (see mock-locations.ts). */
+const LOCATION = locationJson(LOCATION_ID) as { id: string; name: string };
+/** Cameras hang in a room and cover its beds. */
+const CAMERA_ROOM_ID = "loc-icu-room-1";
+seedPresets(LOCATION, [
+  locationJson("loc-icu-03") as { id: string; name: string },
+  locationJson("loc-icu-05") as { id: string; name: string },
+]);
 
 // ─── Devices ────────────────────────────────────────────────────────────────
 
@@ -164,7 +167,7 @@ function devices() {
         stream_id: "cam-icu-04",
         gateway,
       },
-      current_location: LOCATION_ID,
+      current_location: CAMERA_ROOM_ID,
       current_encounter: null,
     },
     ...(state.twoCameras
@@ -401,7 +404,14 @@ function nextMessage(): ObservationMessage {
     waveform(
       "Pleth",
       125,
-      samples("pleth", 125, sim.hr, plethAt, (v) => 20 + v * 200),
+      // Messy: declares 125/sec but really samples at 118.
+      samples(
+        "pleth",
+        state.messyWaves ? 118 : 125,
+        sim.hr,
+        plethAt,
+        (v) => 20 + v * 200,
+      ),
       0,
       0,
       255,
@@ -424,10 +434,37 @@ function nextMessage(): ObservationMessage {
 
 const sockets = new Set<WebSocket>();
 
+const broadcast = (message: ObservationMessage) => {
+  const payload = JSON.stringify(message);
+  for (const socket of sockets) socket.send(payload);
+};
+
+let tick = 0;
+let heldResp: Observation[] = [];
+
 setInterval(() => {
   if (sockets.size === 0 || state.scenario === "silent") return;
-  const payload = JSON.stringify(nextMessage());
-  for (const socket of sockets) socket.send(payload);
+  const message = nextMessage();
+  if (!state.messyWaves) return broadcast(message);
+
+  // Each wave in its own message, late by a random amount; respiration
+  // batched into one-second chunks.
+  tick += 1;
+  const wave = (name: string) => message.filter((o) => o["wave-name"] === name);
+  const rest = message.filter((o) => o.observation_id !== "waveform");
+  const later = (ms: number, part: ObservationMessage) =>
+    part.length && setTimeout(() => broadcast(part), ms);
+  later(Math.random() * 250, [...rest, ...wave("II")]);
+  later(Math.random() * 400, wave("Pleth"));
+  heldResp.push(...wave("Respiration"));
+  if (tick % 2 === 0) {
+    const merged = {
+      ...heldResp[0],
+      data: heldResp.map((o) => o.data).join(" "),
+    };
+    heldResp = [];
+    later(150 + Math.random() * 300, [merged]);
+  }
 }, TICK_MS);
 
 function send(res: http.ServerResponse, status: number, body: unknown) {
@@ -500,7 +537,10 @@ async function handleCamera(
         ptz: body.ptz as PTZ,
         sort_index: camera.presets.length,
         is_default: false,
-        location: LOCATIONS.find((l) => l.id === body.location) ?? LOCATION,
+        location: (locationJson(String(body.location)) ?? LOCATION) as {
+          id: string;
+          name: string;
+        },
       };
       camera.presets.push(preset);
       return send(res, 200, preset);
@@ -567,17 +607,21 @@ const server = http.createServer((req, res) => {
     return send(res, 200, { server: true, database: state.gateway === "ok" });
   }
 
-  // /api/v1/facility/:facility/location/?name=
+  // /api/v1/facility/:facility/location/[:id/]
   if (
     req.method === "GET" &&
     parts[2] === "facility" &&
     parts[4] === "location"
   ) {
-    const name = (query.get("name") ?? "").toLowerCase();
-    const results = LOCATIONS.filter((l) =>
-      l.name.toLowerCase().includes(name),
-    );
-    return send(res, 200, listResponse(results));
+    if (parts[5]) {
+      const location = locationJson(parts[5]);
+      return send(
+        res,
+        location ? 200 : 404,
+        location ?? { detail: "Not found" },
+      );
+    }
+    return send(res, 200, listLocations(query));
   }
 
   // /api/v1/facility/:facility/device/:id/ (detail, as CARE's DeviceDetail)
@@ -591,7 +635,9 @@ const server = http.createServer((req, res) => {
     if (!device) return send(res, 404, { detail: "Not found" });
     return send(res, 200, {
       ...device,
-      current_location: device.current_location ? LOCATION : null,
+      current_location: device.current_location
+        ? locationJson(device.current_location)
+        : null,
       current_encounter: device.current_encounter
         ? { id: device.current_encounter }
         : null,
@@ -647,6 +693,8 @@ const server = http.createServer((req, res) => {
         state.twoCameras = name === "two_cameras";
       } else if (name === "one_monitor" || name === "two_monitors") {
         state.twoMonitors = name === "two_monitors";
+      } else if (name === "messy_waves" || name === "clean_waves") {
+        state.messyWaves = name === "messy_waves";
       } else {
         state.scenario = name as Scenario;
       }

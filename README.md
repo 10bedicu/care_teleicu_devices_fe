@@ -80,14 +80,17 @@ readings alone, the traces alone, or both.
 ### Bedside waveforms (`bedside_waveforms`)
 
 Live waveforms from the same monitor: ECG (lead II when the monitor sends
-it), pleth and respiration swept over dark ECG paper at 25 mm/s
-(respiration at 12.5 mm/s), each lane with its current value.
+it), pleth and respiration swept over dark ECG paper at 25 mm/s, each lane
+with its current value.
 
 - Shares the readings widget's connection when both are on the page: one
   socket per monitor, however many widgets show it.
-- Chunks from the gateway pass through a jitter buffer sized to the
-  gateway's send interval, so the sweep is steady; gaps pause the trace
-  rather than inventing data.
+- All lanes share one clock and one sweep: a sample's position comes from
+  its time, so the same moment sits at the same x in every lane and no
+  trace drifts ahead of another. Playback runs a chunk and a half behind
+  live, enough to absorb the gateway's send interval and its jitter; a
+  lane with no data for a moment shows a gap rather than holding the
+  others back or inventing samples.
 - Collapsible like any panel, remembered per viewer. Drawing stops while
   collapsed, off screen or in a background tab.
 - The same monitor discovery, linking and setup notices as the readings
@@ -102,11 +105,11 @@ it), pleth and respiration swept over dark ECG paper at 25 mm/s
 Each device type adds a section to CARE's add/edit device form and cards to
 the device page.
 
-| Device  | Form section                                                    | Device page                                                                                                                                                    |
-| ------- | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gateway | Address, secure connection (HTTPS/WSS), a live connection test  | Health from this browser (server, database, round-trip time with a monitor mode and sparkline) and the cameras and monitors that use it                        |
-| Monitor | Type, gateway, monitor address                                  | Live vitals and waveforms, and whether it's linked to an encounter                                                                                             |
-| Camera  | Gateway, camera address, ONVIF username and password, stream ID | The live feed with full controls, and a preset manager for every bed: go to, set default, update to current view, rename, reorder, delete, and add for any bed |
+| Device  | Form section                                                    | Device page                                                                                                                                                                                                                                                                                                                                                                  |
+| ------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Gateway | Address, secure connection (HTTPS/WSS), a live connection test  | Health from this browser (server, database, round-trip time with a monitor mode and sparkline) and the cameras and monitors that use it                                                                                                                                                                                                                                      |
+| Monitor | Type, gateway, monitor address                                  | Live vitals and waveforms, and whether it's linked to an encounter                                                                                                                                                                                                                                                                                                           |
+| Camera  | Gateway, camera address, ONVIF username and password, stream ID | The live feed with full controls beside its presets, grouped by bed: click a view to point the camera; its menu updates it to the current view, makes it the bed's default, renames, reorders or deletes it. Save view stores the current position for a bed chosen with CARE's bed picker (search the facility or walk down from the camera's room; occupied beds included) |
 
 Forms emit only each type's write-spec fields, with the gateway as an id
 (the read spec expands it to an object).

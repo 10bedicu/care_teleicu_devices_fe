@@ -38,7 +38,10 @@ export const camera = {
   presets: [] as MockPreset[],
 };
 
-export function seedPresets(location: { id: string; name: string }) {
+export function seedPresets(
+  location: { id: string; name: string },
+  neighbours: { id: string; name: string }[] = [],
+) {
   const preset = (
     name: string,
     ptz: PTZ,
@@ -57,6 +60,25 @@ export function seedPresets(location: { id: string; name: string }) {
     preset("Face close-up", { x: 0.12, y: 0.02, zoom: 0.65 }, 1),
     preset("Monitor screen", { x: 0.45, y: 0.2, zoom: 0.5 }, 2),
     preset("Door", { x: -0.7, y: 0, zoom: 0 }, 3),
+    ...neighbours.flatMap((bed, index) => [
+      {
+        ...preset(
+          "Bed view",
+          { x: 0.5 + index * 0.2, y: -0.05, zoom: 0.2 },
+          0,
+          true,
+        ),
+        location: bed,
+      },
+      ...(index === 1
+        ? [
+            {
+              ...preset("Patient's face", { x: 0.55, y: 0.05, zoom: 0.6 }, 1),
+              location: bed,
+            },
+          ]
+        : []),
+    ]),
   ];
 }
 

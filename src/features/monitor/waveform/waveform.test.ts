@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { observation } from "@/features/monitor/test-fixtures";
 import {
   channelOf,
+  mergeChunks,
   parseRate,
   parseSamples,
   toChunk,
@@ -14,6 +15,7 @@ import {
   wrapSpans,
 } from "@/features/monitor/waveform/geometry";
 import { Playout } from "@/features/monitor/waveform/playout";
+import { WaveformRenderer } from "@/features/monitor/waveform/renderer";
 
 // ─── Parsing ────────────────────────────────────────────────────────────────
 
@@ -82,64 +84,205 @@ test("chunks without a rate or samples are dropped", () => {
   );
 });
 
+test("a message's chunks of one wave are joined in order", () => {
+  const chunk = (wave: string, rate: number, samples: number[]) => ({
+    channel: channelOf(wave)!,
+    wave,
+    rate,
+    low: 0,
+    high: 255,
+    baseline: null,
+    samples,
+  });
+  // As care-teleicu-gateway sends them: a second per observation, four
+  // seconds per message, waves interleaved.
+  const merged = mergeChunks([
+    chunk("II", 250, [1, 2]),
+    chunk("Pleth", 100, [10]),
+    chunk("II", 250, [3, 4]),
+    chunk("Pleth", 100, [11]),
+    chunk("V5", 250, [9]),
+  ]);
+  assert.deepEqual(
+    merged.map((c) => [c.wave, c.samples]),
+    [
+      ["II", [1, 2, 3, 4]],
+      ["Pleth", [10, 11]],
+      ["V5", [9]],
+    ],
+  );
+});
+
 // ─── Playout ────────────────────────────────────────────────────────────────
 
 const range = (n: number, start = 0) =>
   Array.from({ length: n }, (_, i) => start + i);
 
-test("playout waits for a prebuffer, then releases rate × dt", () => {
+/** Everything a playout hands out for (from, to], as [time, value] pairs. */
+function takeAll(playout: Playout, from: number, to: number) {
+  const out: [number, number][] = [];
+  playout.take(from, to, (time, value) => out.push([time, value]));
+  return out;
+}
+
+const close = (a: number, b: number, epsilon = 1e-9) =>
+  Math.abs(a - b) < epsilon;
+
+test("a chunk is timed to end when it arrives", () => {
   const playout = new Playout();
-  playout.push(range(50), 100); // 0.5 s chunk → prebuffer 0.625 s
-  assert.deepEqual(playout.take(0.1), []);
-  assert.equal(playout.isBuffering, true);
-  playout.push(range(50, 50), 100);
-  assert.deepEqual(playout.take(0.1), range(10));
-  assert.deepEqual(playout.take(0.05), range(5, 10));
-  assert.equal(playout.queued, 85);
+  playout.push(range(100), 100, 10); // 1 s of samples arriving at t = 10
+  const samples = takeAll(playout, 8, 11);
+  assert.equal(samples.length, 100);
+  assert.ok(close(samples[0][0], 9));
+  assert.ok(close(samples[99][0], 9.99));
 });
 
-test("fractional samples carry over between frames", () => {
+test("consecutive chunks continue one timeline despite arrival jitter", () => {
   const playout = new Playout();
-  playout.push(range(100), 10); // 10 s chunk → prebuffer capped at 3 s
-  // 10 Hz at 60 fps: under one sample a frame, yet none are lost.
-  const sizes = Array.from({ length: 60 }, () => playout.take(1 / 60).length);
-  assert.ok(sizes.every((size) => size <= 1));
-  const total = sizes.reduce((a, b) => a + b, 0);
-  assert.ok(total >= 9 && total <= 10, `took ${total}`);
+  playout.push(range(100), 100, 10);
+  playout.push(range(100, 100), 100, 11.3); // 0.3 s late
+  const samples = takeAll(playout, 8, 12);
+  assert.equal(samples.length, 200);
+  // No gap where the late chunk joins: it follows on at 10.00.
+  assert.ok(close(samples[100][0], 10));
+  assert.equal(samples[100][1], 100);
 });
 
-test("one long chunk is held until the next arrives, to absorb jitter", () => {
+test("only the frame's time window is handed out, oldest first", () => {
   const playout = new Playout();
-  playout.push(range(100), 100); // 1 s chunk → prebuffer 1.25 s
-  assert.deepEqual(playout.take(0.1), []);
-  playout.push(range(100, 100), 100);
-  assert.equal(playout.take(0.1).length, 10);
+  playout.push(range(100), 100, 10);
+  const first = takeAll(playout, 9, 9.1);
+  assert.deepEqual(
+    first.map(([, value]) => value),
+    range(10, 1),
+  );
+  const next = takeAll(playout, 9.1, 9.2);
+  assert.deepEqual(
+    next.map(([, value]) => value),
+    range(10, 11),
+  );
 });
 
-test("running dry drains the queue and re-buffers", () => {
-  const playout = new Playout();
-  playout.push(range(50), 100);
-  playout.push(range(50, 50), 100); // two 0.5 s chunks → prebuffer 0.625 s
-  assert.equal(playout.take(0.5).length, 50);
-  assert.equal(playout.take(1).length, 50);
-  assert.equal(playout.isBuffering, true);
-  assert.deepEqual(playout.take(0.1), []);
+test("channels with different rates share one timeline", () => {
+  const ecg = new Playout();
+  const resp = new Playout();
+  for (let second = 1; second <= 5; second++) {
+    ecg.push(range(250), 250, second);
+    resp.push(range(25), 25, second);
+  }
+  // One frame window: both lanes hand out exactly that stretch of time.
+  const from = 3.2;
+  const to = 3.4;
+  const a = takeAll(ecg, from, to);
+  const b = takeAll(resp, from, to);
+  assert.ok(a.every(([time]) => time > from && time <= to + 1e-9));
+  assert.ok(b.every(([time]) => time > from && time <= to + 1e-9));
+  assert.equal(a.length, 50);
+  assert.equal(b.length, 5);
 });
 
-test("a backlog beyond the latency budget skips to recent samples", () => {
+/** Largest spacing between consecutive samples handed out in a window. */
+function largestGap(playout: Playout, from: number, to: number) {
+  let previous: number | null = null;
+  let gap = 0;
+  playout.take(from, to, (time) => {
+    if (previous !== null) gap = Math.max(gap, time - previous);
+    previous = time;
+  });
+  return gap;
+}
+
+for (const [label, perSecond] of [
+  ["more", 106],
+  ["less", 94],
+] as const) {
+  test(`a monitor sending ${label} than it declares stays smooth and on time`, () => {
+    const playout = new Playout();
+    // Declares 100 Hz; really sends `perSecond` samples a second.
+    for (let second = 1; second <= 60; second++) {
+      playout.push(range(perSecond), 100, second);
+      if (second >= 20) {
+        const end = playout.end!;
+        assert.ok(
+          Math.abs(end - second) <= 0.35,
+          `timeline ${end.toFixed(2)} s at arrival ${second} s`,
+        );
+      }
+      // Hand out each second as it plays, checking for holes.
+      if (second >= 20) {
+        const gap = largestGap(playout, second - 2, second - 1);
+        assert.ok(gap <= 0.0125, `gap of ${gap.toFixed(3)} s`);
+      }
+    }
+  });
+}
+
+test("a badly wrong rate re-anchors, never drifts away", () => {
   const playout = new Playout();
-  playout.push(range(50), 100);
-  // A long stall: 10 s of samples pile up.
-  for (let i = 1; i <= 20; i++) playout.push(range(50, i * 50), 100);
-  assert.ok(playout.queued <= Math.ceil(playout.prebufferSeconds * 100) + 50);
-  const next = playout.take(0.01);
-  assert.ok(next[0] > 900, `expected recent samples, got ${next[0]}`);
+  // Declares 100 Hz but sends 140 samples a second: beyond correction.
+  for (let second = 1; second <= 60; second++) {
+    playout.push(range(140), 100, second);
+    assert.ok(Math.abs(playout.end! - second) <= 0.6);
+  }
+});
+
+test("nothing queued for a window means nothing drawn: a gap", () => {
+  const playout = new Playout();
+  playout.push(range(100), 100, 10);
+  assert.deepEqual(takeAll(playout, 10.5, 11), []);
+});
+
+test("delay covers a chunk and its jitter, within limits", () => {
+  const playout = new Playout();
+  playout.push(range(100), 100, 1);
+  assert.ok(close(playout.delaySeconds, 1.5));
+  const small = new Playout();
+  small.push(range(10), 100, 1);
+  assert.ok(close(small.delaySeconds, 0.6));
+  const huge = new Playout();
+  huge.push(range(2000), 100, 1);
+  assert.equal(huge.delaySeconds, 8);
+});
+
+test("a gateway that batches seconds per message plays without gaps", () => {
+  // care-teleicu-gateway: a message about every 4.1 s holding ~4 s of each
+  // wave (after joining its one-second observations).
+  const playout = new Playout();
+  let arrival = 0;
+  for (let message = 0; message < 15; message++) {
+    arrival += 4 + (message % 3) * 0.15;
+    playout.push(range(1000), 250, arrival);
+  }
+  const delay = playout.delaySeconds;
+  assert.ok(delay > 4.5 && delay < 6, `delay ${delay.toFixed(2)} s`);
+  // Until the next message (up to 4.3 s later) the play head, `delay`
+  // behind real time, is always inside queued data.
+  for (let now = arrival; now <= arrival + 4.3; now += 0.1)
+    assert.ok(
+      playout.covers(now - delay),
+      `no data ${(now - arrival).toFixed(1)} s after a message`,
+    );
+});
+
+test("covers says whether there is data at a moment", () => {
+  const playout = new Playout();
+  playout.push(range(100), 100, 10);
+  assert.equal(playout.covers(9.5), true);
+  assert.equal(playout.covers(10.5), false);
+  assert.equal(playout.covers(8.5), false);
+});
+
+test("history is capped while nothing is drawing", () => {
+  const playout = new Playout();
+  for (let second = 1; second <= 60; second++)
+    playout.push(range(100), 100, second);
+  assert.ok(playout.queued <= 1600, `${playout.queued} queued`);
 });
 
 test("a new sampling rate starts over", () => {
   const playout = new Playout();
-  playout.push(range(100), 100);
-  playout.push(range(10), 250);
+  playout.push(range(100), 100, 1);
+  playout.push(range(10), 250, 2);
   assert.equal(playout.rate, 250);
   assert.equal(playout.queued, 10);
 });
@@ -170,4 +313,90 @@ test("sweep spans split at the right edge", () => {
   assert.deepEqual(wrapSpans(10, 20, 100), [[10, 20]]);
   assert.deepEqual(wrapSpans(0, 500, 100), [[0, 100]]);
   assert.deepEqual(wrapSpans(0, 0, 100), []);
+});
+
+// ─── Renderer ───────────────────────────────────────────────────────────────
+
+/** A canvas whose 2D context records strokes and erases. */
+function fakeCanvas() {
+  const calls: { op: string; x: number }[] = [];
+  const ctx = {
+    setTransform() {},
+    beginPath() {},
+    stroke() {},
+    clearRect(x: number) {
+      calls.push({ op: "clear", x });
+    },
+    moveTo(x: number) {
+      calls.push({ op: "move", x });
+    },
+    lineTo(x: number) {
+      calls.push({ op: "line", x });
+    },
+  };
+  const canvas = { width: 0, height: 0, getContext: () => ctx };
+  return { canvas: canvas as unknown as HTMLCanvasElement, calls };
+}
+
+test("the cursor holds while no lane has data and resumes where it stopped", () => {
+  const { canvas, calls } = fakeCanvas();
+  let now = 0;
+  const renderer = new WaveformRenderer(canvas, undefined, 100, () => now);
+  renderer.setLanes(["ecg", "pleth"], {});
+  renderer.resize(1000, 200, 1);
+  const chunk = (channel: "ecg" | "pleth", wave: string) => ({
+    channel,
+    wave,
+    rate: 100,
+    low: 0,
+    high: 100,
+    baseline: null,
+    samples: range(100).map((i) => i % 100),
+  });
+  const frames = (until: number) => {
+    for (; now < until; now += 1 / 60) renderer.draw(now);
+  };
+
+  now = 1;
+  renderer.push(chunk("ecg", "II"), 1);
+  renderer.push(chunk("pleth", "Pleth"), 1);
+  frames(3); // Plays the second of data, then has nothing more.
+  const lastLine = calls.filter((c) => c.op === "line").at(-1)!.x;
+  const before = calls.length;
+  frames(3.5); // Still nothing: the cursor must not move or erase.
+  assert.equal(calls.length, before, "drew or erased with no data");
+
+  renderer.push(chunk("ecg", "II"), 3.5);
+  renderer.push(chunk("pleth", "Pleth"), 3.5);
+  frames(6);
+  const resumed = calls.slice(before).find((c) => c.op !== "clear")!;
+  assert.ok(
+    Math.abs(resumed.x - lastLine) <= 2,
+    `resumed at ${resumed.x.toFixed(1)}, stopped at ${lastLine.toFixed(1)}`,
+  );
+});
+
+test("the sweep starts at the left edge, whenever it starts", () => {
+  for (const start of [1, 7.3, 1234.56]) {
+    const { canvas, calls } = fakeCanvas();
+    let now = start;
+    const renderer = new WaveformRenderer(canvas, undefined, 100, () => now);
+    renderer.setLanes(["ecg"], {});
+    renderer.resize(1000, 100, 1);
+    renderer.push(
+      {
+        channel: "ecg",
+        wave: "II",
+        rate: 100,
+        low: 0,
+        high: 100,
+        baseline: null,
+        samples: range(100),
+      },
+      start,
+    );
+    for (; now < start + 3; now += 1 / 60) renderer.draw(now);
+    const first = calls.find((call) => call.op !== "clear")!;
+    assert.ok(first.x < 2, `started at x ${first.x.toFixed(1)} (t0 ${start})`);
+  }
 });

@@ -1,6 +1,8 @@
 import { cameraEndpoint } from "@/features/camera/stream-url";
 import type { CameraDevice } from "@/features/devices/types";
+import type { LocationNode } from "@/features/locations/api";
 import { useTranslation } from "@/lib/i18n";
+import { cn } from "@/lib/utils";
 import type { DeviceShowCardProps } from "@/types/care";
 import { CameraTile } from "@/widgets/camera/camera-tile";
 import { CameraSetupNotice } from "@/widgets/camera/camera-widget";
@@ -9,7 +11,7 @@ import type { CameraConfig } from "@/widgets/camera/config";
 import { DeviceCard } from "@/components/device-card";
 import { PluginRoot } from "@/components/plugin-root";
 
-import { PresetManager } from "@/devices/camera/preset-manager";
+import { PresetPanel } from "@/devices/camera/preset-panel";
 
 /** On the device page the camera stays put until someone moves it. */
 const DEVICE_PAGE_CONFIG: CameraConfig = {
@@ -32,46 +34,68 @@ export default function CameraShowCard(props: DeviceShowCardProps) {
 function CameraCards({ device, facilityId }: DeviceShowCardProps) {
   const { t } = useTranslation();
   const camera = device as unknown as CameraDevice;
-  const location = device.current_location ?? null;
+  const location = (device.current_location ?? null) as LocationNode | null;
   const endpoint = cameraEndpoint(camera);
+  const live = endpoint.kind === "ok";
 
   return (
-    <div className="space-y-4">
-      <DeviceCard
-        title={t("live_feed")}
-        description={
-          location
-            ? t("live_feed_at", { location: location.name })
-            : t("live_feed_unassigned")
-        }
-      >
-        {endpoint.kind === "ok" ? (
-          <div className="max-w-4xl">
-            <CameraTile
+    <DeviceCard
+      title={t("live_feed")}
+      description={
+        location
+          ? t("live_feed_at", { location: location.name })
+          : t("live_feed_unassigned")
+      }
+    >
+      {/*
+        Feed and presets side by side once there's room: aim the camera,
+        then save or recall a view without scrolling. The feed takes the
+        width but never more height than the window can show; the presets
+        panel matches its height and scrolls.
+      */}
+      <div className="@container">
+        <div
+          className={cn(
+            "grid gap-4",
+            live && "@3xl:grid-cols-[minmax(0,1fr)_minmax(18rem,24rem)]",
+          )}
+        >
+          <div className="min-w-0">
+            {live ? (
+              <div className="mx-auto w-full max-w-[calc((100svh-11rem)*16/9)]">
+                <CameraTile
+                  camera={camera}
+                  cameras={[camera]}
+                  onSwitchCamera={noop}
+                  location={location}
+                  config={DEVICE_PAGE_CONFIG}
+                  readOnly={false}
+                />
+              </div>
+            ) : (
+              <CameraSetupNotice
+                camera={camera}
+                kind={endpoint.kind}
+                gateway={
+                  endpoint.kind === "insecure_blocked" ? endpoint.gateway : ""
+                }
+                facilityId={facilityId}
+              />
+            )}
+          </div>
+          <div className={cn("relative", live && "min-h-80 @3xl:min-h-0")}>
+            <PresetPanel
               camera={camera}
-              cameras={[camera]}
-              onSwitchCamera={noop}
-              location={location}
-              config={DEVICE_PAGE_CONFIG}
-              readOnly={false}
+              facilityId={facilityId}
+              cameraLocation={location}
+              className={cn(
+                live && "@3xl:absolute @3xl:inset-0",
+                "max-h-[36rem] @3xl:max-h-none",
+              )}
             />
           </div>
-        ) : (
-          <CameraSetupNotice
-            camera={camera}
-            kind={endpoint.kind}
-            gateway={
-              endpoint.kind === "insecure_blocked" ? endpoint.gateway : ""
-            }
-            facilityId={facilityId}
-          />
-        )}
-      </DeviceCard>
-      <PresetManager
-        camera={camera}
-        facilityId={facilityId}
-        defaultLocation={location}
-      />
-    </div>
+        </div>
+      </div>
+    </DeviceCard>
   );
 }

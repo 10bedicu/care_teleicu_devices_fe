@@ -1,4 +1,4 @@
-import type { LocationRef } from "@/types/care";
+import type { LocationNode } from "@/features/locations/api";
 
 /** Pan (x), tilt (y) and zoom, in the camera's normalised ONVIF space. */
 export interface PTZ {
@@ -20,7 +20,8 @@ export interface PositionPreset {
   ptz: PTZ;
   sort_index: number;
   is_default: boolean;
-  location: LocationRef;
+  /** The bed, with its parent chain and occupancy. */
+  location: LocationNode;
 }
 
 export interface PositionPresetWrite {
