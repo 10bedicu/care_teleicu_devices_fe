@@ -5,6 +5,7 @@ import type { PluginManifest } from "@/types/care";
 import { bedsideMonitorConfigJsonSchema } from "@/widgets/bedside-monitor/config";
 import { bedsideWaveformsConfigJsonSchema } from "@/widgets/bedside-waveforms/config";
 import { cameraConfigJsonSchema } from "@/widgets/camera/config";
+import { WIDGET_TITLES } from "@/widgets/titles";
 
 import { lazyDeviceComponent } from "@/devices/lazy";
 
@@ -18,12 +19,14 @@ const manifest = {
   routes: {},
   encounterWidgets: {
     camera: {
+      ...WIDGET_TITLES.camera,
       component: lazy(() => import("@/widgets/camera/camera-widget")),
       configSchema: cameraConfigJsonSchema,
       // A live feed of a discharged patient's bed shows someone else.
       requiresActiveEncounter: true,
     },
     bedside_monitor: {
+      ...WIDGET_TITLES.bedside_monitor,
       component: lazy(
         () => import("@/widgets/bedside-monitor/bedside-monitor-widget"),
       ),
@@ -31,6 +34,7 @@ const manifest = {
       requiresActiveEncounter: true,
     },
     bedside_waveforms: {
+      ...WIDGET_TITLES.bedside_waveforms,
       component: lazy(
         () => import("@/widgets/bedside-waveforms/bedside-waveforms-widget"),
       ),

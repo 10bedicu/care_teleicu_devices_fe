@@ -26,6 +26,7 @@
   "bed_picker_trail": "Location",
   "beds": "Beds",
   "bedside_monitor": "Bedside monitor",
+  "bedside_waveforms": "Bedside waveforms",
   "camera_address": "Camera address",
   "camera_address_hint": "The camera's IP address on the gateway's network.",
   "camera_address_placeholder": "192.168.1.64",

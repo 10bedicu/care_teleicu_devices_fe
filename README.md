@@ -13,7 +13,10 @@ CareUI). Earlier versions are not supported.
 
 ## Workspace widgets
 
-Add them from the workspace editor's **From apps** group. Their types are
+Add them from the workspace editor's **From apps** group, where they're
+listed as Bed camera, Bedside monitor and Bedside waveforms, each with a
+one-line description (care_fe with ohcnetwork/care_fe#17547; older
+versions show the widget type instead). Their types are
 `<plug config slug>.<name>`: `camera`, `bedside_monitor` and
 `bedside_waveforms`. All three hide on closed encounters.
 

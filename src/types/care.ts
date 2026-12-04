@@ -56,6 +56,15 @@ export interface EncounterWidgetDefinition {
     | LazyExoticComponent<ComponentType<EncounterWidgetProps>>;
   configSchema: JsonSchema;
   requiresActiveEncounter?: boolean;
+  /**
+   * Name in the workspace editor's section picker, layout preview and
+   * settings sheet (care_fe 3.1 with ohcnetwork/care_fe#17547). Plain
+   * English without `:`, which CARE's `t()` reads as a namespace separator.
+   * Older hosts ignore it and show the widget type.
+   */
+  title?: string;
+  /** One-line summary under the title in the editor. Same rules. */
+  description?: string;
 }
 
 /** CARE's `DeviceDetail`, the parts the device page cards use. */

@@ -52,7 +52,7 @@ function BedsideWaveforms({
 
   const panel: Panel = (children, options = {}) => (
     <WidgetPanel
-      title={title || t("waveforms")}
+      title={title || t("bedside_waveforms")}
       actions={options.actions}
       summary={options.summary}
       storageKey="bedside_waveforms"
