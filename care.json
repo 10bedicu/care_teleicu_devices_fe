@@ -4,10 +4,10 @@
   "description": "Remote ICU monitoring for CARE. Adds bed camera, bedside monitor and bedside waveform widgets to encounter workspaces, and set-up and device pages for TeleICU gateways, ONVIF PTZ cameras and HL7 vitals monitors. Needs the care_teleicu_devices backend plug.",
   "publisher": "10bedicu",
   "license": "MIT",
-  "icon": "https://care-3-1.care-teleicu-devices.pages.dev/icon.svg",
+  "icon": "https://care-3-1-653r.care-teleicu-devices.pages.dev/icon.svg",
   "categories": ["clinical", "integrations"],
   "frontend": {
-    "url": "https://care-3-1.care-teleicu-devices.pages.dev/assets/remoteEntry.js",
+    "url": "https://care-3-1-653r.care-teleicu-devices.pages.dev/assets/remoteEntry.js",
     "name": "care_teleicu_devices_fe",
     "plug": "care_teleicu_devices_fe"
   },

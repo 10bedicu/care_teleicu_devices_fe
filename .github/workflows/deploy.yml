@@ -54,7 +54,7 @@ jobs:
   deploy:
     # GitHub Pages serves the CARE 3.0 build that existing instances load.
     # CARE 3.1 and later are served per branch from Cloudflare Pages
-    # (care-3-1.care-teleicu-devices.pages.dev, …), so only care-3.0 deploys.
+    # (each branch's address is in its care.json), so only care-3.0 deploys.
     if: github.ref == 'refs/heads/care-3.0' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     
     environment:
