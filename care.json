@@ -5,7 +5,7 @@
   "publisher": "10bedicu",
   "license": "MIT",
   "icon": "https://care-3-0.care-teleicu-devices.pages.dev/icon.svg",
-  "categories": ["clinical", "integrations"],
+  "categories": ["teleicu", "devices", "integrations"],
   "frontend": {
     "url": "https://care-3-0.care-teleicu-devices.pages.dev/assets/remoteEntry.js",
     "name": "care_teleicu_devices_fe",
