@@ -1,220 +1,93 @@
 # CARE TeleICU Devices
 
-A CARE plugin for TeleICU hardware: gateways, bedside vitals monitors (HL7)
-and PTZ cameras. It adds three encounter workspace widgets and the device
-management screens for each device type.
+Look in on an ICU bed from wherever you are in CARE. CARE TeleICU Devices brings the bed's camera, the bedside monitor's vitals and its live waveforms into the patient's encounter, next to the rest of the record. Administrators set up the TeleICU gateway, cameras and monitors from CARE's own device pages.
 
-Requires **care_fe 3.1 or later** (encounter workspaces, TanStack Router,
-CareUI). Earlier versions are not supported.
+<video src="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/encounter-workspace.mp4" poster="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/encounter-workspace.webp" width="0" height="0" style="width:100%;height:auto;border-radius:0.75rem" autoplay loop muted playsinline controls aria-label="An encounter workspace with the live bed camera, the bedside monitor's vitals and the live waveforms"></video><img src="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/encounter-workspace.webp" alt="An encounter workspace with the live bed camera, the bedside monitor's vitals and the live waveforms" style="display:none">
 
-> **Rebuilt for care_fe 3.1.** All features are in place and checked against
-> the mock gateway, and the plugin loads in a live CARE; real hardware is
-> still to be verified.
+## What you can do
 
-## Workspace widgets
+- **Watch the bed live.** The camera that covers the patient's bed streams straight into the encounter, with how long the feed has been up and how good the connection is.
+- **Point the camera.** Pan, tilt and zoom, or jump to a saved view of the bed, such as the patient's face or the chart.
+- **Read the monitor at a glance.** Heart rate, SpO₂, blood pressure, respiration and temperature update as the monitor measures them. Values outside the monitor's alarm limits turn amber and say **High** or **Low**.
+- **Follow the waveforms.** ECG, pleth and respiration sweep across dark ECG paper at 25 mm/s, as they do on the monitor itself.
+- **Tell a device problem from a patient problem.** A loose lead, a lost connection or old readings are each shown for what they are, never as a number you might trust.
 
-Add them from the workspace editor's **From apps** group, where they're
-listed as Bed camera, Bedside monitor and Bedside waveforms, each with a
-one-line description (care_fe with ohcnetwork/care_fe#17547; older
-versions show the widget type instead). Their types are
-`<plug config slug>.<name>`: `camera`, `bedside_monitor` and
-`bedside_waveforms`. All three hide on closed encounters.
+## The bed camera
 
-### Bed camera (`camera`)
+<video src="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/bed-camera.mp4" poster="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/bed-camera.webp" width="0" height="0" style="width:100%;height:auto;border-radius:0.75rem" autoplay loop muted playsinline controls aria-label="Moving the bed camera and switching between saved views of the bed"></video><img src="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/bed-camera.webp" alt="The bed camera with its controls and the menu of saved views for the bed" style="display:none">
 
-The live feed of the camera that has a saved position preset for the
-patient's bed, in a full-bleed tile.
+- **The picture comes first.** The video fills the section. Move the pointer over it, or tab to it, and the pan and tilt pad, zoom, movement step and saved views appear.
+- **Saved views of the bed.** Pick a view from the menu to turn the camera there. If you move the camera off a view, the menu says **moved** and lets you update that view or save the new position as another one.
+- **Keyboard shortcuts.** Click the video first. Then the arrow keys pan and tilt, **+** and **−** zoom, **1**–**9** go to a saved view, **0** goes back to the selected view, **S** changes the movement step, **F** goes full screen and **R** reconnects.
+- **More than one camera.** When several cameras have a view of the bed, switch between them from the camera's name at the top.
+- **Your name on the picture.** Your username is shown faintly over the video.
+- **No blank screen on a dropped connection.** The last picture stays on screen, dimmed and with its time, while the camera reconnects on its own.
+- Only people who can edit the encounter get the camera controls. Everyone else sees the picture.
 
-- Always visible: a LIVE / CONNECTING / RECONNECTING / OFFLINE chip, the bed
-  and camera (a switcher when several cameras cover the bed), how long the
-  feed has been up with a connection-quality indicator, the current preset,
-  and the camera ID, resolution and bed. The viewer's username is
-  watermarked over the picture.
-- On hover or keyboard focus: a pan/tilt pad, zoom, movement step, the
-  preset menu (jump to a preset, update the current one to this view, save
-  the view as a new preset; "moved" shows when the camera is off its
-  preset), reconnect, a shortcut list and full screen. With the feed
-  focused: arrows, + and −, 1–9 for presets, 0, S, F and R.
-- The player speaks the gateway's MSE-over-WebSocket protocol (Safari's
-  ManagedMediaSource included), falls back to HLS where MSE is missing,
-  keeps playback within 1.5 s of live, and reconnects with backoff and a
-  fresh stream token after drops or stalls, keeping the last frame on
-  screen, dimmed and timestamped, meanwhile.
-- Separate states for a camera the gateway can't reach, a viewer without
-  access to the feed (403), a browser that can't play it, and setup
-  problems (no gateway, no stream ID, a plain-http gateway on an HTTPS
-  page).
-- Read-only viewers, and anyone the backend refuses camera control (403),
-  get the picture without movement controls.
+## The bedside monitor and waveforms
 
-| Setting                      | Default    | What it does when on                                                        |
-| ---------------------------- | ---------- | --------------------------------------------------------------------------- |
-| `hide_controls`              | off        | No pan, tilt, zoom or presets for anyone (read-only users never get them).  |
-| `keep_camera_position`       | off        | Don't turn the camera to this bed's default preset when the widget opens.   |
-| `keep_streaming_when_hidden` | off        | Keep streaming while off screen or in a background tab (paused by default). |
-| `aspect_ratio`               | Widescreen | `16:9` or `4:3`.                                                            |
+Two sections that work together or on their own: **Bedside monitor** shows the numbers, **Bedside waveforms** shows the traces. They share one connection to the monitor.
 
-Every switch is off by default on purpose: CARE's workspace editor doesn't
-apply schema defaults and draws an unsaved switch as off, so a switch that
-defaulted to on would look wrong there.
+- **Alarm limits, in place.** A value outside the monitor's limits turns amber and says **High** or **Low**, the same way CARE's own vitals table does.
+- **Technical alarms instead of numbers.** "Leads off" or "Probe off" from the monitor replaces the value it affects.
+- **Old readings look old.** If readings stop for 10 seconds, the values dim and say how old they are. The connection retries by itself; **Retry now** skips the wait.
+- **Link the bed's monitor in one tap.** If the monitor at the patient's bed isn't linked to this encounter yet, the section offers **Link to this encounter**. The link ends on its own when the bed gets a new patient.
+- **Several monitors on one encounter.** Choose between them in the section; the waveforms follow the same choice.
 
-### Bedside monitor (`bedside_monitor`)
+## Saved views for every bed
 
-Live vitals (heart rate, SpO₂, NIBP, respiration, temperature) streamed from
-the monitor linked to the encounter, through its TeleICU gateway.
+<video src="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/camera-presets.mp4" poster="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/camera-presets.webp" width="0" height="0" style="width:100%;height:auto;border-radius:0.75rem" autoplay loop muted playsinline controls aria-label="A camera's device page: pointing the camera at saved views and saving a new view for a bed"></video><img src="https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/camera-presets.webp" alt="A camera's device page with the live feed beside its saved views, grouped by bed" style="display:none">
 
-- Values outside the monitor's alarm limits turn amber and say "High" or
-  "Low", the same treatment as core's vitals table.
-- Technical alarms from the monitor ("Leads off", "Probe off") replace the
-  affected value.
-- If data stops for 10 seconds, the values dim and the widget says how old
-  they are. Dropped connections retry on their own with backoff; "Retry now"
-  skips the wait.
-- A monitor at the bed that isn't linked to the encounter gets a one-tap
-  "Link to this encounter" (hidden from read-only viewers).
-- Setup problems (no gateway, no address, a plain `ws://` gateway on an
-  HTTPS page) are named, with a link to the device's settings.
-- With several monitors on one encounter, a picker chooses between them.
-  The waveforms widget follows the same choice.
+A camera's device page shows its live feed beside all of its saved views, grouped by bed.
 
-No settings. Waveforms are a separate widget, so a workspace can show the
-readings alone, the traces alone, or both.
+- **Click a view** to point the camera there.
+- **Look after the views** from each one's menu: update it to where the camera points now, make it the bed's default, rename it, move it up or down, or delete it.
+- **Save the current view for any bed.** Choose the bed with CARE's bed picker, by searching the facility or by walking down from the camera's room. Each bed shows whether it's occupied and how many views it already has, and common names such as "Patient's face" are a click away.
+- The bed's default view is where the camera turns when someone opens the patient's encounter.
 
-### Bedside waveforms (`bedside_waveforms`)
+## Setting up the devices
 
-Live waveforms from the same monitor: ECG (lead II when the monitor sends
-it), pleth and respiration swept over dark ECG paper at 25 mm/s, each lane
-with its current value.
+Each kind of device adds its own section to CARE's device form and its own card to the device page.
 
-- Shares the readings widget's connection when both are on the page: one
-  socket per monitor, however many widgets show it.
-- All lanes share one clock and one sweep: a sample's position comes from
-  its time, so the same moment sits at the same x in every lane and no
-  trace drifts ahead of another. Playback runs a chunk and a half behind
-  live, enough to absorb the gateway's send interval and its jitter; a
-  lane with no data for a moment shows a gap rather than holding the
-  others back or inventing samples.
-- Collapsible like any panel, remembered per viewer. Drawing stops while
-  collapsed, off screen or in a background tab.
-- The same monitor discovery, linking and setup notices as the readings
-  widget, so it works on its own too.
+- **TeleICU gateway.** Enter the gateway's address and whether it uses a secure connection, and test the connection before you save. Its page checks the gateway's health from your browser (server, database and round-trip time, with a live monitor mode) and lists the cameras and monitors that stream through it.
+- **Camera.** For ONVIF pan, tilt and zoom cameras. Choose the gateway, then enter the camera's address, its ONVIF username and password and its stream ID. Its page shows the live feed with full controls and the saved views.
+- **Vitals monitor.** For HL7 bedside monitors. Choose the gateway and enter the monitor's address. Its page shows live vitals and waveforms, and whether the monitor is linked to an encounter.
 
-| Setting    | Default | What it does                                                        |
-| ---------- | ------- | ------------------------------------------------------------------- |
-| `channels` | all     | Which of ECG, Pleth and Respiration to draw. None ticked means all. |
+![A vitals monitor's device page with live readings and waveforms](https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/monitor-device-page.webp)
 
-## Device setup and pages
+## Adding the sections to a workspace
 
-Each device type adds a section to CARE's add/edit device form and cards to
-the device page.
+In the workspace editor, **Add a section** lists **Bed camera**, **Bedside monitor** and **Bedside waveforms** under **From apps**.
 
-| Device  | Form section                                                    | Device page                                                                                                                                                                                                                                                                                                                                                                  |
-| ------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Gateway | Address, secure connection (HTTPS/WSS), a live connection test  | Health from this browser (server, database, round-trip time with a monitor mode and sparkline) and the cameras and monitors that use it                                                                                                                                                                                                                                      |
-| Monitor | Type, gateway, monitor address                                  | Live vitals and waveforms, and whether it's linked to an encounter                                                                                                                                                                                                                                                                                                           |
-| Camera  | Gateway, camera address, ONVIF username and password, stream ID | The live feed with full controls beside its presets, grouped by bed: click a view to point the camera; its menu updates it to the current view, makes it the bed's default, renames, reorders or deletes it. Save view stores the current position for a bed chosen with CARE's bed picker (search the facility or walk down from the camera's room; occupied beds included) |
+![The workspace editor's Add a section dialog, listing Bed camera, Bedside monitor and Bedside waveforms](https://raw.githubusercontent.com/10bedicu/care_teleicu_devices_fe/care-3.1/docs/media/workspace-editor.webp)
 
-Forms emit only each type's write-spec fields, with the gateway as an id
-(the read spec expands it to an object).
+Two of them have settings:
 
-## Development
+| Section           | Setting                         | What it does                                                                                   |
+| ----------------- | ------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Bed camera        | Hide camera controls            | Makes the camera view only, for everyone.                                                      |
+| Bed camera        | Leave the camera where it is    | Stops the camera turning to the bed's default view when the section opens.                     |
+| Bed camera        | Keep streaming when not visible | Keeps the video going while the section is off screen or the browser tab is in the background. |
+| Bed camera        | Aspect ratio                    | Widescreen or standard (4 by 3).                                                               |
+| Bedside waveforms | Channels                        | Which of ECG, pleth and respiration to draw. With none ticked, all three are drawn.            |
 
-Node 22.9 or later, and `portless` for named `https://*.localhost` URLs (as
-the other CARE plugins use).
+## Good to know
 
-```bash
-npm install
-```
+- The sections show only on active encounters. They hide once the encounter is closed.
+- To spare the gateway's bandwidth, the video and waveforms pause while the section is off screen or the browser tab is in the background.
+- When a monitor is linked to an encounter, the TeleICU gateway can also save its readings to the patient's record. They then appear in CARE's own vitals.
+- If CARE is opened over a secure (https) address, the gateway needs a secure connection too, because browsers block insecure video and vitals on secure pages. The sections say so, with a link to the device's settings.
 
-### Playground
+## Getting started
 
-Runs the widgets outside CARE against a mock CARE API and gateway, with
-buttons to switch scenarios (tachycardia, leads off, signal loss, monitor
-offline, unlinked, no gateway…).
+CARE TeleICU Devices needs CARE 3.1 or later, and the [care_teleicu_devices](https://github.com/10bedicu/care_teleicu_devices) plug on your CARE server. CARE checks for the server plug before it installs this app.
 
-```bash
-npm run mock
-```
+1. A CARE administrator installs **CARE TeleICU Devices** from the Apps page.
+2. Under the facility's **Settings → Devices**, add the TeleICU gateway, then each camera and monitor, and place each one at its bed or room.
+3. On each camera's page, save a view for every bed it covers.
+4. Under **Settings → Workspaces**, add **Bed camera**, **Bedside monitor** and **Bedside waveforms** to the workspace your ICU team uses.
+5. In each patient's encounter, choose **Link to this encounter** in the Bedside monitor section to link the monitor at their bed.
 
-```bash
-npm run playground
-```
+---
 
-Open https://teleicu-playground.localhost. The mock is
-https://teleicu-mock.localhost, which also serves the monitor's WebSocket
-the way a gateway does.
-
-### Inside CARE
-
-Build the remote, rebuild on change, and serve it through portless:
-
-```bash
-portless
-```
-
-That serves `https://care-teleicu-devices.localhost/assets/remoteEntry.js`
-(prefixed with the worktree name inside a git worktree; `portless list`
-shows it).
-
-- **Admin → Apps** in a running CARE: add the plug with that `https://` URL
-  as its `meta.url`. This is how the other plugins load under portless.
-- **`REACT_ENABLED_APPS` in care_fe:** use the plain-HTTP port instead,
-  e.g. `ohcnetwork/care_teleicu_devices_fe@localhost:4589/assets/remoteEntry.js`
-  (the port is in portless's output), and open care_fe on its plain
-  `http://localhost:<port>` too. care_fe's `parseCareApp` currently turns
-  any `https://` address into `http://https//…` and forces `http` for every
-  `*.localhost` host, so an HTTPS URL can't be given there yet.
-
-Without portless, `npm run dev` serves the remote on http://localhost:10120.
-
-### Checks
-
-```bash
-npm run typecheck
-```
-
-```bash
-npm run lint
-```
-
-```bash
-npm test
-```
-
-## How it fits into CARE
-
-- **Federation.** `vite build` produces `dist/assets/remoteEntry.js`
-  exposing `./manifest` (`src/manifest.ts`). React, react-dom,
-  react-i18next, TanStack Query, TanStack Router and sonner come from the
-  host; keep `shared` in `vite.config.mts` in step with care_fe's.
-- **Styles.** The plugin ships Tailwind utilities but no preflight. Colours,
-  radii and fonts resolve to CARE's own CSS variables, so colour-blind
-  themes, high contrast and the font-size setting apply unchanged. The build
-  scopes every utility under `.teleicu` (`scripts/vite-scope-css.ts`); every
-  widget renders inside `PluginRoot`, which carries that class.
-- **UI primitives.** `src/components/ui/` holds verbatim copies of care_fe's
-  CareUI components. Don't restyle them; refresh them from care_fe.
-- **Widget chrome.** CARE draws no frame around plugin widgets.
-  `WidgetPanel` reproduces core's clinical panel (title, collapse).
-- **Config.** Each widget's settings are one zod schema
-  (`src/widgets/*/config.ts`), turned into the JSON Schema the workspace
-  editor renders and used to parse saved config at render time.
-- **Translations.** Bundled from `public/locale/` and added to CARE's i18next
-  under the `teleicu` namespace.
-
-```
-src/
-  manifest.ts            what CARE loads
-  widgets/               workspace widgets and their config schemas
-  features/              devices, camera, monitor: API, types, logic
-  components/            plugin building blocks (panel, states, root)
-  components/ui/         vendored CareUI primitives
-  lib/                   request client, i18n, runtime, storage
-  shims/                 ESM use-sync-external-store for shared React
-playground/              dev harness (not shipped)
-scripts/                 mock server, CSS scoping, locale sorting
-```
-
-## License
-
-[MIT](LICENSE)
+For developers: [DEVELOPMENT.md](https://github.com/10bedicu/care_teleicu_devices_fe/blob/care-3.1/DEVELOPMENT.md) covers compatibility, setup, building, how the plugin fits into CARE and how the media on this page are made. Licensed under MIT.
