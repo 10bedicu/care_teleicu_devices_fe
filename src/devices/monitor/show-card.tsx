@@ -16,10 +16,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { DeviceCard } from "@/components/device-card";
 import { PluginRoot } from "@/components/plugin-root";
 
+import { UptimeCard } from "@/devices/uptime-card";
+
 export default function MonitorShowCard(props: DeviceShowCardProps) {
   return (
     <PluginRoot>
-      <MonitorCard {...props} />
+      <div className="space-y-4">
+        <MonitorCard {...props} />
+        <UptimeCard {...props} />
+      </div>
     </PluginRoot>
   );
 }
