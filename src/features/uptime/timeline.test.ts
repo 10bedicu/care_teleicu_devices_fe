@@ -112,10 +112,11 @@ test("table rows are the periods in the window, newest first", () => {
   assert.equal(periodsIn(periods, NOW - 5 * MIN, NOW).length, 1);
 });
 
-test("percent rounds down so any downtime stays below 100%", () => {
+test("percent rounds down to one decimal so any downtime stays below 100%", () => {
   assert.equal(formatPercent(99.96, "en"), "99.9%");
+  assert.equal(formatPercent(99.07, "en"), "99.0%");
   assert.equal(formatPercent(100, "en"), "100%");
-  assert.equal(formatPercent(75, "en"), "75%");
+  assert.equal(formatPercent(75, "en"), "75.0%");
 });
 
 test("spans show the two largest units", () => {

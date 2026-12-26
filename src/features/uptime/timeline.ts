@@ -113,11 +113,15 @@ export function periodsIn(periods: Period[], from: number, to: number) {
   return periods.filter((p) => p.end > from && p.start < to).reverse();
 }
 
-/** Rounds down, so a device with any downtime never shows 100%. */
+/**
+ * One decimal, rounded down, so a device with any downtime never shows 100%.
+ * A full 100% drops the decimal.
+ */
 export function formatPercent(percent: number, locale?: string) {
   const floored = Math.floor(percent * 10) / 10;
   return new Intl.NumberFormat(locale, {
     style: "percent",
+    minimumFractionDigits: floored === 100 ? 0 : 1,
     maximumFractionDigits: 1,
   }).format(floored / 100);
 }
