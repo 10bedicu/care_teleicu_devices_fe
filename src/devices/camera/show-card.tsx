@@ -12,6 +12,7 @@ import { DeviceCard } from "@/components/device-card";
 import { PluginRoot } from "@/components/plugin-root";
 
 import { PresetPanel } from "@/devices/camera/preset-panel";
+import { UptimeCard } from "@/devices/uptime-card";
 
 /** On the device page the camera stays put until someone moves it. */
 const DEVICE_PAGE_CONFIG: CameraConfig = {
@@ -26,7 +27,10 @@ const noop = () => {};
 export default function CameraShowCard(props: DeviceShowCardProps) {
   return (
     <PluginRoot>
-      <CameraCards {...props} />
+      <div className="space-y-4">
+        <CameraCards {...props} />
+        <UptimeCard {...props} />
+      </div>
     </PluginRoot>
   );
 }

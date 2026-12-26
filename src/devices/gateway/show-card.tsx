@@ -24,6 +24,7 @@ import { PluginRoot } from "@/components/plugin-root";
 
 import { gatewayIdOf } from "@/devices/gateway-id";
 import { ProbeVerdict } from "@/devices/gateway/connection-test";
+import { UptimeCard } from "@/devices/uptime-card";
 
 export const devicePath = (facilityId: string, deviceId: string) =>
   `/facility/${facilityId}/settings/devices/${deviceId}`;
@@ -34,6 +35,7 @@ export default function GatewayShowCard(props: DeviceShowCardProps) {
       <div className="space-y-4">
         <GatewayHealthCard {...props} />
         <ConnectedDevices {...props} />
+        <UptimeCard {...props} />
       </div>
     </PluginRoot>
   );
